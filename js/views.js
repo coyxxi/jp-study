@@ -164,6 +164,7 @@ async function renderToday(v) {
   const lr = App.state.autoGen?.lastResult;
   if (lr && lr.date === App.today && !lr.ok) v.append(h('div', { class: 'note warn' }, `오늘 아침 자동 문제 만들기에 실패했어요 (${lr.msg || ''}). 설정에서 "지금 한 번 만들기"를 눌러 보세요.`));
   const grid = h('div', { class: 'tgrid' }); v.append(grid);
+  if (typeof gmapStrip === 'function') v.append(gmapStrip());
   const setCard = h('section', { class: 'card tset' }, h('div', { class: 'muted' }, '불러오는 중…'));
   const side = h('section', { class: 'card tside' });
   grid.append(setCard, side);

@@ -314,6 +314,32 @@ body.noscroll #view .lk-fab{display:none!important}
 .login{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
 .login .box2{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px;width:min(400px,100%);display:flex;flex-direction:column;gap:12px}
 .login h1{margin:0;font-size:22px}.login p{margin:0;color:var(--muted);font-size:13px}
+
+/* 문법 지도 */
+.gstrip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px 16px}
+.gs-t{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;min-width:0}.gs-lab{font-size:12px;font-weight:700;color:var(--green);background:var(--green2);border-radius:999px;padding:3px 10px}
+.gs-t>b{font-family:'Gowun Dodum',inherit;font-size:16px;color:var(--sideink)}.gs-p{color:#9E3A5C;font-weight:600}.gs-b{display:flex;gap:6px}
+.gm-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 16px}
+.gm-t{text-align:left;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);display:grid;gap:4px}.gm-t b{font-size:15px}.gm-t small{color:var(--muted);font-size:12px}
+.gm-t.on{border-color:var(--green);background:var(--green2)}.gm-bar{height:5px;border-radius:5px;background:var(--line2);display:flex;overflow:hidden}.gm-bar i{display:block;height:100%}.gm-bar .m{background:var(--ok)}.gm-bar .l{background:var(--amber)}
+.gm-panel{display:grid;gap:12px;scroll-margin-top:12px}.gm-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.gm-head h2{margin:0;font-family:'Gowun Dodum',inherit;color:var(--sideink)}
+.gm-chips{display:flex;flex-wrap:wrap;gap:6px}.gm-chip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;background:var(--card);font-size:13.5px}
+.gm-chip.st-l,.gm-chip.st-a{background:#FFF3D9;border-color:#F1DDAE}.gm-chip.st-m{background:#FCE3EB;border-color:#F3C4D3}
+.gm-cmp{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.gm-cmp th,.gm-cmp td{padding:10px 12px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}.gm-cmp th{background:var(--soft);color:var(--sideink);font-size:13px}.gm-cmp tr:last-child td{border-bottom:0}
+.gm-p{font-size:16px;font-weight:700;color:#9E3A5C;white-space:nowrap}.gm-ex{font-size:15px;line-height:1.9}.gm-ex small{display:block;line-height:1.4}.gm-exm{display:none}
+.gm-tip{font-size:13.5px;background:#FFF9EC;border:1px solid #F3E2B8;border-radius:12px;padding:10px 12px}
+ruby rt{font-size:.55em;color:#9a8a90;font-weight:400}
+.ghl{background:linear-gradient(transparent 60%,#F9C9D7 60%);font-weight:700;color:#9E3A5C}
+.gm-dlgs{display:grid;gap:14px;scroll-margin-top:12px}.gm-dlg{border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--card);display:grid;gap:12px}
+.gm-dh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.gm-dh b{flex:1;color:var(--sideink)}
+.gm-chat{display:grid;gap:10px}.gm-msg{display:flex;gap:10px;align-items:flex-end}.gm-msg.r{flex-direction:row-reverse}
+.gm-av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}.gm-av.a{background:#FDEBF0;color:#C9587A}.gm-av.b{background:#EAF0FA;color:#4A6AA5}
+.gm-bub{position:relative;max-width:78%;background:var(--bub);border-radius:16px 16px 16px 4px;padding:10px 34px 10px 14px;display:grid;gap:3px;cursor:pointer}.gm-msg.r .gm-bub{background:#EEF3FB;border-radius:16px 16px 4px 16px}
+.gm-jp{font-size:17px;line-height:1.95}.gm-ko{font-size:12.5px;color:var(--muted)}.gm-ko.hide{visibility:hidden;height:0}.gm-bub .say{position:absolute;right:6px;top:6px}
+.gm-used{display:flex;flex-wrap:wrap;gap:6px;border-top:1px dashed var(--line);padding-top:10px}.gm-u{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:4px 10px;font-size:13px}.gm-u b{color:#9E3A5C}
+@media(max-width:900px){.gm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.gm-exh,.gm-ex{display:none}.gm-exm{display:block;margin-top:4px}div.gm-exm{font-size:14.5px;line-height:1.9}.gm-p{white-space:normal;font-size:15px}.gm-bub{max-width:84%}.gm-jp{font-size:16px}.gstrip{padding:12px}.gs-b{width:100%}.gs-b .btn{flex:1}}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
 <style>
@@ -375,6 +401,7 @@ body{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/20
 <script src="js/views.js"></script>
 <script src="js/study.js"></script>
 <script src="js/groups.js"></script>
+<script src="js/gmap.js"></script>
 <script src="js/strokes.js"></script>
 <script src="js/lookup.js"></script>
 <script src="js/supa.js"></script>

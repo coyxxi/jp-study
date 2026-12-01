@@ -32,6 +32,7 @@ const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36)
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const AREA = { v: '문자·어휘', g: '문법', r: '독해', l: '청해' };
+const AREA_UI = { v: '문자·어휘', g: '문법', r: '독해' }; // 화면에 보이는 영역 (청해는 뺐어요. 예전 기록은 그대로 남아요)
 const STATUS = { n: '미학습', l: '학습 중', m: '익힘' };
 const STATUS_CLS = { n: 'c-gray', a: 'c-amber', l: 'c-amber', m: 'c-green' };
 const INTERVALS = [1, 2, 4, 7, 15, 30];
@@ -616,7 +617,7 @@ const isMastered = id => status(canon(id)) === 'm';
 const onlyMastered = q => Array.isArray(q.items) && q.items.length > 0 && q.items.every(isMastered);
 function bankQuestions(filter = () => true) {
   const out = [];
-  for (const b of App.banks) for (const q of b.qs || []) if (!q.bad && !onlyMastered(q) && filter(q, b)) out.push(Object.assign({ bank: b.id }, q));
+  for (const b of App.banks) for (const q of b.qs || []) if (!q.bad && q.area !== 'l' && !onlyMastered(q) && filter(q, b)) out.push(Object.assign({ bank: b.id }, q));
   return out;
 }
 function markSeen(q, ok) {

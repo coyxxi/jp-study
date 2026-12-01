@@ -97,7 +97,7 @@ function kanjiGroupCard(g) {
   }
   return h('div', { class: 'kgcard' },
     h('div', { class: 'row' }, h('div', {}, h('span', { class: 'chip ' + GROUP_CLS[g.t] }, GROUP_TYPE[g.t]), ' ', h('b', { class: 'kgtitle' }, g.title)), g.key ? h('span', { class: 'kgkey jp-serif', lang: 'ja', title: '공통 부분' }, g.key) : null),
-    h('div', { class: 'kgtip' }, '💡 ', g.tip), grid);
+    h('div', { class: 'kgtip' }, g.tip), grid);
 }
 
 /* ---------- 한자 묶음 퀴즈: 같은 묶음 안에서 고르게 해서 구별하는 힘을 길러요 ---------- */

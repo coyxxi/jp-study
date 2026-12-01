@@ -26,7 +26,7 @@ function examplesFor(it, n = 4) {
 function sayBtn(text) { return h('button', { class: 'say', title: '듣기', onclick: e => { e.stopPropagation(); TTS.speak([{ s: 'N', t: text }]); } }, '🔈'); }
 
 function renderStudy(v, sub = 'vocab') {
-  v.append(pageHead('공부', '단어장 · 한자 · 문법을 보고, 카드로 외우고, 바로 확인해요',
+  v.append(pageHead({ vocab: '단어', kanji: '한자', grammar: '문법' }[sub] || '내 노트', '목록으로 보고, 카드로 외우고, 바로 확인해요',
     segTabs([['vocab', '단어장'], ['kanji', '한자'], ['grammar', '문법']], sub, k => nav('study', k))));
   ({ vocab: studyVocab, kanji: studyKanji, grammar: studyGrammar })[sub](v);
 }
@@ -213,7 +213,7 @@ function studyGrammar(v) {
     info.append(h('span', { class: 'muted' }, `${rows.length}개`), h('div', { class: 'row tight gap' },
       h('button', { class: 'btn sm', disabled: !rows.length, onclick: () => { const o = overlay('문법 카드'); flashcards(o.body, priority(ids).slice(0, 20), { onExit: o.close, onDone: () => { o.close(); nav('study', 'grammar'); } }); } }, '카드로 외우기'),
       h('button', { class: 'btn ghost sm', disabled: !rows.length, onclick: () => grammarQuiz(ids) }, '문제 풀기'),
-      h('button', { class: 'btn ghost sm', onclick: () => openGmap() }, '🗺 문법 지도'), h('button', { class: 'btn ghost sm', onclick: () => groupList('g') }, '⚖️ 비슷한 문법 비교'), bulkBtn(() => ids, '문법', compute)));
+      h('button', { class: 'btn ghost sm', onclick: () => openGmap() }, '지식 지도'), h('button', { class: 'btn ghost sm', onclick: () => groupList('g') }, '비슷한 문법 비교'), bulkBtn(() => ids, '문법', compute)));
     const key = [q.value, fLv.value, fSt.value].join('|'); if (key !== lastKey) { gpage = 0; lastKey = key; }
     const PER = 10; gpage = Math.min(gpage, Math.max(0, Math.ceil(rows.length / PER) - 1));
     for (const g of rows.slice(gpage * PER, gpage * PER + PER)) list.append(grammarCard(g, compute));

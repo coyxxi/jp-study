@@ -88,7 +88,7 @@ async function getDay() {
 /* ---------- 오늘의 복습 단어 20개 구성 ----------
    복습할 때 된 것 8 (오래 밀린 것·많이 틀린 것 먼저) + 내가 추가한 단어 4 (먼저 배정)
    + 요즘 공부한 한자가 들어간 단어 3 + 처음 보는 단어 5개 이상 → 모자라면 외울 단어에서 골고루 */
-const REVIEW_MIX = { due: 8, add: 4, kanji: 3, fresh: 5, total: 20 };
+const REVIEW_MIX = { check: 4, due: 8, add: 4, kanji: 3, fresh: 5, total: 20 };
 function recentKanjiChars(days = 7, extraGid) {
   const from = addDays(App.today, -days), gids = new Set(extraGid ? [extraGid] : []);
   for (const [gid, e] of Object.entries(App.gs?.k || {})) if (e?.last && e.last >= from) gids.add(gid);
@@ -98,11 +98,13 @@ function recentKanjiChars(days = 7, extraGid) {
 }
 function buildReview(kanjiGid) {
   const t = App.today, yest = addDays(t, -1), lv = targetLevel();
-  const used = new Set(), mix = { due: [], add: [], kanji: [], fresh: [], more: [] };
+  const used = new Set(), mix = { check: [], due: [], add: [], kanji: [], fresh: [], more: [] };
   const okId = id => App.byId[id] && !App.alias[id] && !used.has(id);
   const take = (key, ids, n) => { for (const id of ids) { if (mix[key].length >= n) break; if (!okId(id)) continue; used.add(id); mix[key].push(id); } };
   const rows = []; for (const chunk of Object.values(App.prog)) for (const [id, p] of Object.entries(chunk)) if (App.byId[id] && !App.alias[id]) rows.push([id, p]);
   const shownYest = p => p.qa && ymd(new Date(p.qa)) === yest;
+  // ⓪ 익힘 확인: 익힌 지 1주·1달 된 단어 (오래된 것부터, 하루 4개까지)
+  take('check', rows.filter(([id, p]) => p.s === 'm' && p.nx && p.nx <= t && App.byId[id]?.t === 'v').sort((a, b) => String(a[1].nx).localeCompare(String(b[1].nx))).map(([id]) => id), REVIEW_MIX.check);
   // ① 내가 추가한 단어 (먼저)
   take('add', rows.filter(([, p]) => p.add && p.s !== 'm').sort((a, b) => String(a[1].add).localeCompare(String(b[1].add))).map(([id]) => id), REVIEW_MIX.add);
   // ② 복습할 때 된 것: 오래 밀릴수록·많이 틀릴수록 먼저, 어제 나온 건 뒤로, 같은 점수는 섞어서
@@ -116,16 +118,16 @@ function buildReview(kanjiGid) {
     take('kanji', kw.map(v => [v.id, (P(v.id)?.qa || 0) + Math.random() * 864e5]).sort((a, b) => a[1] - b[1]).map(x => x[0]), REVIEW_MIX.kanji);
   }
   // ④ 처음 보는 단어: 학원에서 배운 단어 중 아직 문제로 안 나온 것 → 없으면 목표 레벨 새 단어
-  const others = mix.due.length + mix.add.length + mix.kanji.length;
+  const others = mix.check.length + mix.due.length + mix.add.length + mix.kanji.length;
   const freshN = Math.max(REVIEW_MIX.fresh, REVIEW_MIX.total - others);
   const never = id => !P(id)?.qa;
   take('fresh', shuffle(allVocab().filter(v => ['a', 'l'].includes(status(v.id)) && never(v.id)).map(v => v.id)), freshN);
   if (mix.fresh.length < REVIEW_MIX.fresh) take('fresh', shuffle(allVocab().filter(v => v.l === lv && status(v.id) === 'n').map(v => v.id)), REVIEW_MIX.fresh);
   // ⑤ 모자라면 외울 단어에서 골고루
-  const have = () => mix.due.length + mix.add.length + mix.kanji.length + mix.fresh.length + mix.more.length;
+  const have = () => mix.check.length + mix.due.length + mix.add.length + mix.kanji.length + mix.fresh.length + mix.more.length;
   if (have() < REVIEW_MIX.total) take('more', balancedPick(learnVocab().filter(id => !used.has(id))), REVIEW_MIX.total - have());
-  const ids = shuffle([...mix.due, ...mix.add, ...mix.kanji, ...mix.fresh, ...mix.more]);
-  return { ids, mix: { due: mix.due.length, add: mix.add.length, kanji: mix.kanji.length, fresh: mix.fresh.length, more: mix.more.length } };
+  const ids = shuffle([...mix.check, ...mix.due, ...mix.add, ...mix.kanji, ...mix.fresh, ...mix.more]);
+  return { ids, mix: { check: mix.check.length, due: mix.due.length, add: mix.add.length, kanji: mix.kanji.length, fresh: mix.fresh.length, more: mix.more.length } };
 }
 function buildDay() {
   const due = dueCount();
@@ -246,7 +248,7 @@ async function renderToday(v) {
 function reviewDesc(r, due) {
   const m = r.mix;
   if (!m) return '외울 단어에서 골고루' + (due ? ` + 복습할 때 된 것 (${due}개 중 오래된 것부터)` : '');
-  return [m.due && `복습 ${m.due}`, m.add && `내가 추가 ${m.add}`, m.kanji && `한자 연계 ${m.kanji}`, (m.fresh || 0) + (m.more || 0) && `새 단어 ${(m.fresh || 0) + (m.more || 0)}`].filter(Boolean).join(' · ');
+  return [m.check && `익힘 확인 ${m.check}`, m.due && `복습 ${m.due}`, m.add && `내가 추가 ${m.add}`, m.kanji && `한자 연계 ${m.kanji}`, (m.fresh || 0) + (m.more || 0) && `새 단어 ${(m.fresh || 0) + (m.more || 0)}`].filter(Boolean).join(' · ');
 }
 /* 수업 문제가 모자랄 때: 최근 수업 4개에서 오래 안 나온 단어·문법을 돌려가며 */
 function lessonFallbackIds(n = 6) {
@@ -1148,7 +1150,7 @@ function relBox(it, getModal) {
 }
 function weeklyChart() {
   const W = weeklyAccuracy(4);
-  const colors = { v: '#2B4C7E', g: '#6B7280', r: '#9AA9C4', l: '#B4463A' };
+  const colors = { v: '#5B7DB8', g: '#8A93A3', r: '#A9B8D2', l: '#C2554A' };
   const any = W.some(w => Object.values(w.acc).some(a => a[1]));
   if (!any) return h('div', { class: 'empty sm' }, '문제를 풀면 주별 정답률 그래프가 그려져요.');
   const x = i => 80 + i * 180, y = p => 185 - p * 1.65;

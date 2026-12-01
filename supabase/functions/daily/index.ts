@@ -120,7 +120,7 @@ async function runFor(admin: Any, uid: string, state: Any, today: string, hm: st
     if (!state.site) throw new Error("사이트 주소가 아직 저장되지 않았어요. 공부방을 한 번 열어 주세요.");
     const master: Any = await (await fetch(new URL("data/master.json", state.site).href)).json();
     const custom = rows.find((r) => r.path === "custom/items")?.data ?? {};
-    const vocab = [...master.vocab, ...(custom.vocab ?? [])], grammar = [...master.grammar, ...(custom.grammar ?? [])];
+    const vocab = [...master.vocab, ...(custom.vocab ?? []).filter((v: any) => !v.bad && /[ぁ-んァ-ヶ一-龯]/.test(v.w ?? ""))], grammar = [...master.grammar, ...(custom.grammar ?? [])];
     const byId = new Map<string, Any>(); for (const v of vocab) byId.set(v.id, { ...v, t: "v" }); for (const g of grammar) byId.set(g.id, { ...g, t: "g" }); for (const k of master.kanji) byId.set(k.id, { ...k, t: "k" });
     const prog: Record<string, Any> = {}; for (const r of pick("prog/")) Object.assign(prog, r.data.items ?? {});
     const st = (id: string) => prog[id]?.s ?? "n";

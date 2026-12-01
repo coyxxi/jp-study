@@ -214,7 +214,9 @@ function runQuiz(root, qs, opts = {}) {
       const ok = k === q.ans; res[i] = { pick: k, ok };
       const resumed = opts.resume && opts.resume.res?.[i];
       if (!q.retry) {
-        recordAnswer(q.items, ok, q.area, ok ? null : qRef(q), q.sub); markSeen(q, ok); noteMode(q);
+        const nm0 = (App.newlyMastered || []).length, dm0 = (App.droppedMastered || []).length;
+        recordAnswer(q.items, ok, q.area, ok ? null : qRef(q), q.sub);
+        q._nm = (App.newlyMastered || []).slice(nm0); q._dm = (App.droppedMastered || []).slice(dm0); markSeen(q, ok); noteMode(q);
         // 틀린 문제는 이 시험 끝에 다른 형태로 한 번 더 (정답률에는 처음 답만 들어가요)
         if (!ok && opts.requeue !== false && !qs.some(x => x.retryOf === q.id)) { const rq = retryOf(q); if (rq) qs.push(rq); }
       }
@@ -223,6 +225,8 @@ function runQuiz(root, qs, opts = {}) {
       foot.innerHTML = '';
       const fb = h('div', { class: 'fb ' + (ok ? 'ok' : 'no') }, h('b', {}, ok ? '정답이에요.' : '아쉬워요. 정답은 ' + (q.ans + 1) + '번.'), q.retry ? h('div', { class: 'muted sm' }, '다시 풀기예요. 정답률·진도에는 처음 답만 들어가요.') : null, !q.retry && !ok && opts.requeue !== false ? h('div', { class: 'muted sm' }, '이 문제는 시험 끝에 한 번 더 나와요.') : null, h('div', { lang: 'ja' }, q.expl || ''), meaningBox(q, !ok));
       foot.append(fb);
+      if (q._nm?.length) fb.append(h('div', { class: 'mst up' }, `익힘으로 올랐어요 · ${q._nm.map(id => itemLabel(App.byId[id])).join(', ')} · 1주 뒤 확인 문제로 다시 봐요`));
+      if (q._dm?.length) fb.append(h('div', { class: 'mst down' }, `익힘 확인에서 틀려서 학습 중으로 돌아갔어요 · ${q._dm.map(id => itemLabel(App.byId[id])).join(', ')}`));
       const sk = typeof strokeBox === 'function' ? kanjiOfQuestion(q) : [];
       if (sk.length) fb.append(h('div', { class: 'stk-qbtns' }, sk.map(k => h('button', { class: 'btn ghost sm', onclick: () => showStrokes(k) }, `✍️ ${k.c} 획순`))));
       if (q.area === 'l' && q.script) foot.append(scriptBox(q));

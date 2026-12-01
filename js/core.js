@@ -72,11 +72,32 @@ async function loadMaster() {
   for (const k of m.kanji) { k.t = 'k'; App.byId[k.id] = k; }
   for (const g of m.grammar) { g.t = 'g'; App.byId[g.id] = g; }
 }
+/* 수업·메모에서 들어온 단어 중 칸이 뒤섞인 것 고치기 (예: 표기 칸에 한국어 '생활') */
+const HANGUL_RE = /[가-힣]/, JP_RE = /[ぁ-んァ-ヶ一-龯々]/, KANA_RE = /^[ぁ-んァ-ヶー・〜～\s]+$/;
+function fixVocabEntry(v) {
+  const before = JSON.stringify([v.w, v.r, v.m, v.bad]);
+  v.w = String(v.w || '').trim(); v.r = String(v.r || '').trim(); v.m = String(v.m || '').trim();
+  if (HANGUL_RE.test(v.w) && JP_RE.test(v.m) && !HANGUL_RE.test(v.m)) [v.w, v.m] = [v.m, v.w]; // 표기 ↔ 뜻 뒤바뀜
+  if (HANGUL_RE.test(v.r)) { if (!HANGUL_RE.test(v.m)) v.m = v.r; v.r = KANA_RE.test(v.w) ? v.w : ''; } // 읽기 칸에 한국어
+  if (HANGUL_RE.test(v.w)) { // 표기 칸에 한국어: 읽기나 뜻으로 기본 단어를 찾아요
+    const ko = v.w; if (!HANGUL_RE.test(v.m)) v.m = ko;
+    const tok = s => String(s || '').split(/[,·;/]/).map(x => x.replace(/\(.*?\)/g, '').trim()).filter(Boolean);
+    let hit = null;
+    if (KANA_RE.test(v.r)) { const c = App.M.vocab.filter(x => x.r === v.r); hit = c.find(x => meanOverlap(x.m, v.m)) || (c.length === 1 ? c[0] : null); }
+    if (!hit) { const c = App.M.vocab.filter(x => tok(x.m).includes(ko) || tok(x.m).includes(tok(v.m)[0])); if (c.length === 1) hit = c[0]; }
+    if (hit) { v.w = hit.w; v.r = hit.r; } else if (KANA_RE.test(v.r)) v.w = v.r;
+  }
+  if (/[一-龯]/.test(v.r) && KANA_RE.test(v.w)) [v.w, v.r] = [v.r, v.w]; // 표기 ↔ 읽기 뒤바뀜
+  if (!JP_RE.test(v.w) || !v.m) v.bad = 1; else delete v.bad; // 그래도 일본어가 없으면 문제·목록에서 빼요 (기록은 남김)
+  return JSON.stringify([v.w, v.r, v.m, v.bad]) !== before;
+}
 function registerCustom() {
+  App.customFixed = 0;
+  for (const v of App.custom.vocab) { if (fixVocabEntry(v)) App.customFixed++; }
   for (const v of App.custom.vocab) { v.t = 'v'; App.byId[v.id] = v; }
   for (const g of App.custom.grammar) { g.t = 'g'; App.byId[g.id] = g; }
 }
-const allVocab = () => App.M.vocab.concat(App.custom.vocab).filter(v => !App.alias[v.id]);
+const allVocab = () => App.M.vocab.concat(App.custom.vocab).filter(v => !App.alias[v.id] && !v.bad);
 const allGrammar = () => App.M.grammar.concat(App.custom.grammar).filter(g => !App.alias[g.id]);
 
 /* ---------- 중복 정리: 같은 단어가 두 번 있으면 하나로 합쳐요 (기록은 합쳐서 남겨요) ---------- */
@@ -127,6 +148,15 @@ function buildAliases() {
   }
   touched.forEach(ck => markDirty('prog:' + ck));
   return touched.size;
+}
+/* 고친 단어를 서버의 사용자 단어 목록에도 저장해요 (그다음 중복 정리에서 기본 단어와 합쳐져요) */
+async function repairCustomItems() {
+  if (!App.db || !App.customFixed) return 0;
+  await flushSaves();
+  let n = 0;
+  const m = await mergeWrite('custom/items', cur => { if (!cur) return null; n = 0; for (const v of cur.vocab || []) if (fixVocabEntry(v)) n++; return n ? cur : null; }).catch(() => null);
+  if (m) { App.custom = { vocab: m.vocab || [], grammar: m.grammar || [], alias: m.alias || {} }; registerCustom(); buildAliases(); }
+  return n;
 }
 /* 서버의 사용자 단어 목록에서도 중복을 빼요 (기록이 저장된 뒤에, 참조는 alias로 계속 연결) */
 async function cleanupCustomDups() {
@@ -305,7 +335,7 @@ function setStatus(id, s) {
    - 익힘이 된 항목은 더 이상 문제로 나오지 않아요 (잊었으면 단어장에서 미학습·학습 중으로 바꾸면 다시 나와요)
    - 같은 시험 안에서 다시 맞힌 건 세지 않아요 */
 const SESSION_GAP = 2 * 3600e3; const L_INTERVALS = [1, 2, 4];
-const M_INTERVALS = [3, 7, 15, 30];
+const M_INTERVALS = [7, 30, 90]; // 익힘 뒤 확인 문제: 1주 → 1달 → 3달
 function recordAnswer(ids, ok, area, qref, sub) {
   const t = App.today, now = Date.now();
   ids = [...new Set((ids || []).map(canon))];
@@ -320,8 +350,10 @@ function recordAnswer(ids, ok, area, qref, sub) {
       if (p.s === 'm') {
         // 확인 문제를 맞히면 다음 확인까지 간격을 늘려요
         if (newSession && (!p.nx || p.nx <= t)) { p.ms = Math.min((p.ms || 0) + 1, M_INTERVALS.length - 1); p.nx = addDays(t, M_INTERVALS[p.ms]); }
-      } else if ((p.cs || 0) >= 3) {
+      } else if (ids.length <= 2 || (p.cs || 0) >= 3) {
+        // 한 번 맞히면 바로 익힘 (여러 항목이 섞인 긴 문제는 예전처럼 3번). 1주 뒤 확인 문제에서 틀리면 학습 중으로 돌아가요
         p.s = 'm'; p.ms = 0; p.md = t; p.nx = addDays(t, M_INTERVALS[0]);
+        (App.newlyMastered = App.newlyMastered || []).push(id);
       } else {
         // 학습 중: 맞힐수록 간격을 늘려요 (1일 → 2일 → 4일). 같은 시간대에 또 맞힌 건 간격을 줄이지 않아요
         p.s = 'l';
@@ -329,6 +361,7 @@ function recordAnswer(ids, ok, area, qref, sub) {
         else if (!p.nx || p.nx <= t) p.nx = addDays(t, 1);
       }
     } else {
+      if (p.s === 'm') (App.droppedMastered = App.droppedMastered || []).push(id);
       p.w = (p.w || 0) + 1; p.c = 0; p.cs = 0; p.ms = 0; p.ls = now; p.s = 'l'; p.nx = addDays(t, 1); p.lw = t;
     }
     p.h = ((p.h || '') + (ok ? 'o' : 'x')).slice(-6);
@@ -614,6 +647,19 @@ async function archiveOldBanks() {
 }
 /* 익힘 항목만 묻는 문제는 빼요 (문법·단어 섞인 문제는 하나라도 익힘이 아니면 그대로) */
 const isMastered = id => status(canon(id)) === 'm';
+const checkDue = id => { const p = P(canon(id)); return !!p && p.s === 'm' && !!p.nx && p.nx <= App.today; };
+/* 새 기준(한 번 맞히면 익힘)으로 한 번만 옮기기: 학습 중인데 마지막 답이 정답이면 익힘으로 */
+function migrateInstantMastery() {
+  if (App.state.instM) return 0;
+  let n = 0;
+  for (const [ck, chunk] of Object.entries(App.prog)) for (const [id, p] of Object.entries(chunk)) {
+    if (!App.byId[id] || App.alias[id] || !['l', 'a'].includes(p.s) || !/o$/.test(p.h || '')) continue;
+    p.s = 'm'; p.ms = 0; p.md = App.today; p.nx = addDays(App.today, M_INTERVALS[0]); n++; markDirty('prog:' + ck);
+  }
+  App.state.instM = App.today; saveState(); flushSaves();
+  if (n) toast(`마지막에 맞힌 ${n}개를 익힘으로 올렸어요. 1주 뒤 확인 문제로 다시 볼게요.`);
+  return n;
+}
 const onlyMastered = q => Array.isArray(q.items) && q.items.length > 0 && q.items.every(isMastered);
 function bankQuestions(filter = () => true) {
   const out = [];
@@ -950,7 +996,7 @@ function noteMode(q) {
   const p = P(q.items[0]); if (m && p) p.qm = m;
 }
 function ruleQ(id, mode) {
-  if (isMastered(id)) return null; // 익힘은 문제로 안 내요
+  if (isMastered(id) && !checkDue(id)) return null; // 익힘은 문제로 안 내요 (확인할 때가 된 것만)
   const q = vocabQuestion(id, mode);
   if (q && !q.choices && q._pool) return finishRule(q);
   return q;
@@ -1185,6 +1231,7 @@ async function loadAll() {
 }
 function saveCustom() {
   const local = clone({ vocab: App.custom.vocab, grammar: App.custom.grammar });
+  for (const v of local.vocab) fixVocabEntry(v); // 저장 전에 칸이 뒤섞인 단어를 바로잡아요
   return mergeWrite('custom/items', cur => {
     const out = { vocab: cur?.vocab || [], grammar: cur?.grammar || [], alias: cur?.alias || {} };
     for (const k of ['vocab', 'grammar']) for (const it of local[k]) { const i = out[k].findIndex(x => x.id === it.id); if (i >= 0) out[k][i] = it; else out[k].push(it); }

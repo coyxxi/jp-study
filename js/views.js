@@ -213,7 +213,7 @@ async function renderToday(v) {
     h('div', { class: 'tstat' },
       h('div', { class: 'tstl' }, h('span', {}, '학습 상태'), h('span', { class: 'muted' }, `전체 ${st.total}개`)),
       h('div', { class: 'stack' }, h('div', { style: `width:${pct('m')}%;background:var(--ok)` }), h('div', { style: `width:${pct('l')}%;background:var(--amber)` }), h('div', { style: `width:${pct('n')}%;background:var(--empty)` })),
-      h('div', { class: 'tleg' }, [['m', '익힘', 'var(--ok)'], ['l', '학습 중', 'var(--amber)'], ['n', '미학습', 'var(--empty)']].map(([k, n, c]) => h('span', {}, h('i', { style: `background:${c}` }), n, ' ', h('b', {}, st[k]))))),
+      h('div', { class: 'tleg' }, [['m', '익힘', 'var(--ok)'], ['l', '학습 중', 'var(--amber)'], ['n', '미학습', 'var(--empty)']].map(([k, n, c]) => h('button', { class: 'tlegb', title: '눌러서 단어·한자·문법별로 보기', onclick: () => statusBreakdown(k, n, st) }, h('i', { style: `background:${c}` }), n, ' ', h('b', {}, st[k]))))),
     L ? h('button', { class: 'tlast', onclick: () => showLesson(L) }, h('span', { class: 'muted' }, `최근 수업 ${md(L.date)}`), h('b', { lang: 'ja' }, L.note?.title || L.unit || '수업 노트'), h('i', {}, '›'))
       : h('button', { class: 'tlast', onclick: () => nav('record') }, h('span', { class: 'muted' }, '수업 기록'), h('b', {}, '첫 수업 기록하기'), h('i', {}, '›')));
   // build set
@@ -299,6 +299,14 @@ async function startSection(key) {
   }
   const o = overlay({ review: '복습 단어', lesson: '수업 문항', listen: '청해', weak: '약점 문법' }[key]);
   runQuiz(o.body, qs, { onExit: o.close, onDone: () => { o.close(); nav('today'); }, onFinish: finish, doneText: '오늘 화면으로', resumeTitle: '오늘의 세트 · ' + { review: '복습 단어', lesson: '수업 문항', weak: '약점 문법' }[key], resumeSec: key });
+}
+/* 홈 학습 상태: 숫자를 누르면 단어·한자·문법별 개수와 목록으로 가는 버튼 */
+function statusBreakdown(k, label, st) {
+  const L = targetLevel(), by = st.by || {};
+  const go = (key, tab) => { m.close(); studyPrefs[key] = Object.assign(studyPrefs[key] || {}, { lv: String(L), st: k, q: '', g: '', src: '' }); savePrefs(); nav('study', tab); };
+  const m = modal(h('div', { class: 'sbd' }, h('h2', {}, `N${L} ${label} ${st[k]}개`), h('p', { class: 'muted sm' }, '홈의 학습 상태는 단어·한자·문법을 모두 합친 숫자예요.'),
+    ...[['v', '단어', 'vocab', 'vocab'], ['k', '한자', 'kanji', 'kanji'], ['g', '문법', 'grammar', 'grammar']].map(([t, n, key, tab]) => h('button', { class: 'pickrow', onclick: () => go(key, tab) }, h('b', {}, n), h('span', { class: 'muted' }, `${(by[t] || {})[k] || 0}개 · 목록 보기 →`))),
+    k === 'n' ? h('div', { class: 'row end' }, h('button', { class: 'btn ghost sm', onclick: () => { const ids = [...allVocab(), ...App.M.kanji, ...allGrammar()].filter(i => i.l === L && status(i.id) === 'n').map(i => i.id); m.close(); const n = bulkLearn(ids); toast(`${n}개를 학습 중으로 바꿨어요.`); nav('today'); } }, `N${L} 미학습 전부 학습 중으로`)) : null));
 }
 /* ---------- 홈: 다른 기기(또는 아까) 풀던 문제 이어서 풀기 ---------- */
 function resumeBanner() {
@@ -1044,6 +1052,19 @@ function renderStats(v) {
   row.append(card('자주 틀리는 항목', '최근 2주', weak.length ? h('ul', { class: 'weak' }, weak.map(([id, n], i) => { const it = App.byId[id]; return h('li', {}, h('span', { class: 'n' }, String(i + 1)), h('div', { class: 't' }, h('span', { lang: 'ja' }, itemLabel(it)), h('p', {}, (it.r && it.t === 'v' ? it.r + ' · ' : '') + it.m)), h('span', { class: 'cnt' }, n + '회')); })) : h('div', { class: 'muted' }, '아직 틀린 기록이 없어요.')));
   // settings
 }
+/* 단어 속 한자: 단어 상세·검색에서 한자로 바로 넘어가기 */
+const kanjiByChar = c => App.M.kanji.find(k => k.c === c);
+function kanjiCard(k, onClick) {
+  const st = status(k.id);
+  const rd = [String(k.on || '').split('・')[0], String(k.kun || '').split('・')[0]].filter(Boolean).join(' · ');
+  return h('button', { class: 'wkc st-' + st, onclick: onClick }, h('b', { class: 'jp-serif', lang: 'ja' }, k.c), h('span', { class: 'wkm' }, k.m), rd ? h('span', { class: 'wkr', lang: 'ja' }, rd) : null);
+}
+function wordKanjiBox(it, getModal, back) {
+  const ks = [...new Set([...String(it.w || '')].filter(ch => /[一-龯々]/.test(ch)))].map(kanjiByChar).filter(Boolean);
+  if (!ks.length) return null;
+  return h('div', { class: 'wkbox' }, h('div', { class: 'wkt' }, '이 단어의 한자', h('span', { class: 'muted sm' }, ' · 누르면 한자 상세로')),
+    h('div', { class: 'wkrow' }, ks.map(k => kanjiCard(k, () => { getModal()?.close(); kanjiDetail(k, back); }))));
+}
 function itemDetail(it, after) {
   const p = P(it.id) || {};
   const cur = status(it.id);
@@ -1052,7 +1073,7 @@ function itemDetail(it, after) {
   const ex = it.t === 'v' ? App.EX.filter(e => e.j.includes(it.w)).slice(0, 4) : [];
   const m = modal(h('div', {},
     h('h2', { class: 'jp-serif', lang: 'ja' }, itemLabel(it)), h('p', { class: 'muted' }, [it.r, it.on && '음 ' + it.on, it.kun && '훈 ' + it.kun].filter(Boolean).join(' · ')),
-    h('div', { class: 'big' }, it.m), it.t === 'v' ? relBox(it, () => m) : null, it.f ? h('div', { class: 'box' }, it.f) : null, it.ej ? h('div', { class: 'ex' }, jp(it.ej), h('small', {}, it.ek)) : null,
+    h('div', { class: 'big' }, it.m), it.t === 'v' ? wordKanjiBox(it, () => m, () => itemDetail(it, after)) : null, it.t === 'v' ? relBox(it, () => m) : null, it.f ? h('div', { class: 'box' }, it.f) : null, it.ej ? h('div', { class: 'ex' }, jp(it.ej), h('small', {}, it.ek)) : null,
     it.n ? h('p', { class: 'muted' }, it.n) : null, ...ex.map(e => h('div', { class: 'ex' }, jp(e.j), h('small', {}, e.k))),
     h('div', { class: 'kv' }, h('span', {}, '정답 / 오답'), h('b', {}, `${p.r || 0} / ${p.w || 0}`)), h('div', { class: 'kv' }, h('span', {}, '연속 정답일'), h('b', {}, String(p.c || 0))),
     h('div', { class: 'stbox' }, h('div', { class: 'stlab' }, '상태 직접 바꾸기'), h('div', { class: 'strow' }, sel, h('button', { class: 'btn sm', onclick: () => { const q = ensureP(it.id); q.s = sel.value; if (sel.value === 'n') { q.cs = 0; q.ms = 0; delete q.add; } else q.add = App.today; q.nx = App.today; markDirty('prog:' + chunkOf(it.id)); flushSaves(); m.close(); after && after(); } }, '저장'),

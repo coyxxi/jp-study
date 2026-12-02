@@ -401,9 +401,9 @@ function setMastered(id, on) {
 /* ---------- stats ---------- */
 function levelStats(level) {
   const items = [...allVocab(), ...App.M.kanji, ...allGrammar()].filter(i => i.l === level);
-  const c = { n: 0, a: 0, l: 0, m: 0 };
-  for (const i of items) c[status(i.id)]++;
-  return { total: items.length, ...c };
+  const c = { n: 0, a: 0, l: 0, m: 0 }, by = { v: { n: 0, l: 0, m: 0 }, k: { n: 0, l: 0, m: 0 }, g: { n: 0, l: 0, m: 0 } };
+  for (const i of items) { const st = status(i.id); c[st]++; const b = by[i.t]; if (b) b[st === 'a' ? 'l' : st]++; }
+  return { total: items.length, ...c, by };
 }
 function areaAccuracy(days = 14) {
   const from = addDays(App.today, -days + 1);

@@ -41,7 +41,8 @@ function studyVocab(v) {
   const info = h('div', { class: 'studybar' });
   const grid = h('div', { class: 'wgrid' });
   const pgBox = h('div');
-  const vcard = h('div', { class: 'card' }, h('div', { class: 'search' }, q, fLv, fSt, fSrc), info, grid, pgBox);
+  const kstrip = h('div', { class: 'kstrip' });
+  const vcard = h('div', { class: 'card' }, h('div', { class: 'search' }, q, fLv, fSt, fSrc), kstrip, info, grid, pgBox);
   v.append(vcard);
   const isPhone = () => window.matchMedia('(max-width:900px)').matches;
   const PER = isPhone() ? 10 : 20; // 휴대폰 10개 (2칸×5줄), PC 20개 (4칸×5줄)
@@ -58,6 +59,13 @@ function studyVocab(v) {
       && (fSrc.value !== 'sheet' || it.src === '시트' || chunkOf(it.id) === 'WS') && (!srcSet || srcSet.has(it.id))
       && (!s || [it.w, it.r, it.m].some(x => x && String(x).toLowerCase().includes(s))));
     page = 0; draw(true);
+    // 검색했을 때: 검색어와 나온 단어들에 들어 있는 한자를 위에 모아 보여줘요
+    kstrip.innerHTML = '';
+    if (s) {
+      const chars = [...new Set([...q.value, ...rows.slice(0, 40).flatMap(r => [...String(r.w || '')])].filter(ch => /[一-龯々]/.test(ch)))];
+      const ks = chars.map(kanjiByChar).filter(Boolean).slice(0, 12);
+      if (ks.length) kstrip.append(h('div', { class: 'wkt' }, '검색한 단어 속 한자', h('span', { class: 'muted sm' }, ` ${ks.length}자 · 누르면 한자 상세로`)), h('div', { class: 'wkrow' }, ks.map(k => kanjiCard(k, () => kanjiDetail(k, compute)))));
+    }
   }
   function draw(reset) {
     if (reset) {

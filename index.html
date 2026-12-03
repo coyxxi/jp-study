@@ -343,6 +343,8 @@ ruby rt{font-size:.55em;color:#9CA3AF;font-weight:400}
 </style>
 <style>
 /* ---------- 심플 네이비 테마 ---------- */
+/* 핸드폰(특히 아이폰)은 글자가 16px보다 작은 입력칸을 누르면 화면을 확대해요 → 입력칸만 16px로 */
+@media (max-width:900px){input,select,textarea{font-size:16px!important}}
 .wkbox{display:grid;gap:8px;margin:10px 0 4px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
 .wkt{font-size:13px;font-weight:700;color:var(--ink)}
 .wkrow{display:flex;gap:8px;flex-wrap:wrap}

@@ -49,7 +49,7 @@ function quizForIds(ids, title) {
   ids = [...new Set(ids)].filter(id => App.byId[id]);
   const set = new Set(ids);
   const g = shuffle(bankQuestions(q => q.area === 'g' && (q.items || []).some(id => set.has(id)))).slice(0, 8);
-  const v = shuffle(ids.filter(id => App.byId[id].t !== 'g')).slice(0, 12).map(id => ruleQ(id) || (status(id) === 'm' ? (q => q && !q.choices && q._pool ? finishRule(q) : q)(vocabQuestion(id)) : null)).filter(Boolean);
+  const v = shuffle(ids.filter(id => App.byId[id].t !== 'g')).slice(0, 12).map(id => ruleQ(id)).filter(Boolean);
   const qs = shuffle(g.concat(v)).slice(0, 15);
   if (!qs.length) return toast('이 묶음으로 낼 문제가 아직 없어요.');
   const o = overlay(title || '복습 문제');

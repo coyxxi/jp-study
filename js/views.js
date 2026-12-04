@@ -210,10 +210,17 @@ async function newRound(btn) {
 }
 
 function overlay(title) {
-  const ov = h('div', { class: 'overlay' }, h('div', { class: 'ovin' }, title ? h('div', { class: 'ovtitle' }, title) : null, h('div', { class: 'ovbody' })));
+  const ov = h('div', { class: 'overlay' }, h('div', { class: 'ovin' }, h('div', { class: 'ovbar' }, h('button', { class: 'ovback', 'aria-label': '뒤로가기' }, '‹ 뒤로'), title ? h('div', { class: 'ovtitle' }, title) : null), h('div', { class: 'ovbody' })));
   document.body.append(ov); document.body.classList.add('noscroll');
-  return { body: $('.ovbody', ov), close: () => { TTS.stop(); ov.remove(); document.body.classList.remove('noscroll'); } };
+  let shut = false;
+  const close = (fromPop) => { if (shut) return; shut = true; TTS.stop(); ov.remove(); if (!document.querySelector('.overlay')) document.body.classList.remove('noscroll'); OV_STACK.splice(OV_STACK.indexOf(close), 1); if (!fromPop && history.state && history.state.ov) { OV_SKIP++; history.back(); } };
+  OV_STACK.push(close); try { history.pushState({ ov: OV_STACK.length }, ''); } catch {}
+  $('.ovback', ov).onclick = () => close();
+  return { body: $('.ovbody', ov), close: () => close() };
 }
+// 폰 뒤로가기(스와이프·뒤로 버튼)로도 화면이 닫혀요
+const OV_STACK = []; let OV_SKIP = 0;
+window.addEventListener('popstate', () => { if (OV_SKIP) { OV_SKIP--; return; } const top = OV_STACK[OV_STACK.length - 1]; if (top) top(true); });
 async function startSection(key) {
   const day = await getDay(); const s = day.sec[key];
   const finish = () => markSectionDone(day.date, key, s, day.round || 1);

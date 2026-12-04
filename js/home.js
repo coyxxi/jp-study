@@ -52,8 +52,8 @@ function findWeaknesses(max = 3) {
   // ② 단어·한자: 유형별로 모아서 (읽기·표기·의미)
   for (const [skill, label] of [['read', '단어 읽기'], ['write', '한자 표기'], ['mean', '단어 뜻']]) {
     const rows = []; let o = 0, n = 0;
-    for (const [id, sk] of Object.entries(hist)) { const it = App.byId[id]; if (!it || it.t === 'g' || !sk[skill]) continue; const a = accOf(sk[skill]); o += a.o; n += a.n; if (a.n - a.o > 0) rows.push([id, a]); }
-    if (n < 8 || o / n >= 0.7) continue;
+    for (const [id, sk] of Object.entries(hist)) { const it = App.byId[id]; if (!it || it.t === 'g' || !sk[skill]) continue; const a = accOf(sk[skill]); o += a.o; n += a.n; const last = sk[skill][sk[skill].length - 1]; if (last && !last.ok) rows.push([id, a]); } // 마지막에 맞힌 단어는 이미 고친 거라 빼요
+    if (n < 8 || o / n >= 0.7 || !rows.length) continue;
     const wrong = rows.sort((x, y) => (y[1].n - y[1].o) - (x[1].n - x[1].o)).map(r => r[0]);
     const other = skill === 'read' ? 'mean' : 'read';
     let oo = 0, on = 0; for (const sk of Object.values(hist)) if (sk[other]) { const a = accOf(sk[other]); oo += a.o; on += a.n; }

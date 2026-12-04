@@ -131,47 +131,65 @@ function daysCard(days) {
         x.wrong.length ? h('button', { class: 'btn ghost sm jre', onclick: () => quizForIds(x.wrong, dayTitle(d) + ' 틀린 것') }, '틀린 것 다시 풀기') : null);
     })));
 }
-function unitsCard(days, title) {
-  const rows = unitRows(rangeStats(days));
-  return h('section', { class: 'card jcard' }, h('h2', {}, title, h('span', {}, '푼 문제를 묶음별로 모았어요')),
-    rows.length ? h('div', { class: 'junits' }, rows.map(u => { const t = u.o + u.x;
-      return h('div', { class: 'junit' }, h('span', { class: 'n' }, u.name), h('div', { class: 'jbar', title: `맞힘 ${u.o} · 틀림 ${u.x}` }, h('i', { class: 'o', style: `width:${u.o / t * 100}%` }), h('i', { class: 'x', style: `width:${u.x / t * 100}%` })),
-        h('span', { class: 'jnum' }, `${u.o}/${t}`), h('button', { class: 'btn ghost sm', onclick: () => quizForIds(u.ids, u.name) }, '다시 풀기')); }))
-      : h('div', { class: 'muted' }, '이 기간에 푼 문제가 없어요.'),
-    rows.length ? h('div', { class: 'jnote' }, '막대: 남색 = 맞힘, 빨강 = 틀림 (같은 항목을 여러 번 풀면 모두 셉니다)') : null);
+function unitsCard(weeks) {
+  // weeks: [[label, days], ...] → 카드 안에서 이번 주 / 지난 주 바꿔 보기
+  let wi = 0, open = false;
+  const LIM = 6, grid = h('div', { class: 'jtiles' }), seg = h('div', { class: 'jmini' });
+  const draw = () => {
+    seg.innerHTML = ''; seg.append(...weeks.map(([l], k) => h('button', { class: k === wi ? 'on' : '', onclick: () => { wi = k; open = false; draw(); } }, l)));
+    const rows = unitRows(rangeStats(weeks[wi][1])).map(u => ({ ...u, t: u.o + u.x, p: u.o / Math.max(1, u.o + u.x) })).sort((a, b) => a.p - b.p || b.t - a.t);
+    grid.innerHTML = '';
+    if (!rows.length) { grid.append(h('div', { class: 'muted' }, '이 기간에 푼 문제가 없어요.')); return; }
+    (open ? rows : rows.slice(0, LIM)).forEach(u => { const pc = Math.round(u.p * 100), low = u.p < 0.7;
+      grid.append(h('button', { class: 'jtile' + (low ? ' low' : ''), title: `맞힘 ${u.o} · 틀림 ${u.x} · 눌러서 다시 풀기`, onclick: () => quizForIds(u.ids, u.name) },
+        h('div', { class: 'jt1' }, h('span', { class: 'n' }, u.name), h('b', {}, pc + '%')),
+        h('div', { class: 'jmb' }, h('i', { style: `width:${pc}%` })),
+        h('div', { class: 'jt2' }, h('span', {}, `${u.o}/${u.t} 맞힘`), u.x ? h('span', { class: 'x' }, `틀림 ${u.x}`) : h('span', {}, '다 맞힘'), h('span', { class: 'go' }, '다시 풀기 ›')))); });
+    if (rows.length > LIM) grid.append(h('button', { class: 'jmore', onclick: () => { open = !open; draw(); } }, open ? '접기' : `나머지 ${rows.length - LIM}개 더 보기`));
+  };
+  draw();
+  return h('section', { class: 'card jcard' }, h('h2', {}, '묶음별 정리', h('span', {}, '정답률 낮은 묶음부터 · 누르면 다시 풀기')), seg, grid);
 }
 function lessonsCard() {
-  const Ls = [...(App.lessons || [])].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 15);
+  const Ls = [...(App.lessons || [])].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 30);
   const acc = {}; for (const m of Object.values(App.logs)) for (const rows of Object.values(m)) for (const r of rows) for (const raw of String(r[2] || '').split(',')) { const id = App.alias?.[raw] || raw; const a = acc[id] = acc[id] || [0, 0]; a[1]++; if (r[1]) a[0]++; }
-  return h('section', { class: 'card jcard' }, h('h2', {}, '학원 단원별', h('span', {}, '수업 기록에서 나온 단어·문법')),
-    Ls.length ? h('div', { class: 'junits' }, Ls.map(L => { const ids = [...(L.grammarIds || []), ...(L.vocabIds || [])].filter(id => App.byId[id]);
-      const c = { m: 0, l: 0, n: 0 }; let o = 0, t = 0; for (const id of ids) { const s = status(id); c[s === 'a' ? 'l' : s]++; const a = acc[id]; if (a) { o += a[0]; t += a[1]; } }
-      return h('div', { class: 'junit les' }, h('button', { class: 'n', onclick: () => showLesson(L) }, h('b', {}, L.unit || '수업'), h('small', {}, `${md(L.date)} · ${L.note?.title || ''}`)),
-        h('div', { class: 'jbar', title: `익힘 ${c.m} · 학습 중 ${c.l} · 미학습 ${c.n}` }, h('i', { class: 'o', style: `width:${ids.length ? c.m / ids.length * 100 : 0}%` }), h('i', { class: 'l', style: `width:${ids.length ? c.l / ids.length * 100 : 0}%` })),
-        h('span', { class: 'jnum' }, `익힘 ${c.m}/${ids.length}${t ? ` · 정답 ${Math.round(o / t * 100)}%` : ''}`), h('button', { class: 'btn ghost sm', onclick: () => quizForIds(ids, L.unit || '수업') }, '문제')); }))
-      : h('div', { class: 'muted' }, '수업 기록이 아직 없어요.'),
-    Ls.length ? h('div', { class: 'jnote' }, '막대: 남색 = 익힘, 연한 남색 = 학습 중, 회색 = 미학습') : null);
+  const LIM = 6; let open = false;
+  const grid = h('div', { class: 'jtiles three' });
+  const draw = () => { grid.innerHTML = '';
+    (open ? Ls : Ls.slice(0, LIM)).forEach(L => { const ids = [...(L.grammarIds || []), ...(L.vocabIds || [])].filter(id => App.byId[id]);
+      const c = { m: 0, l: 0, n: 0 }; let o = 0, t = 0; for (const id of ids) { const st = status(id); c[st === 'a' ? 'l' : st]++; const a = acc[id]; if (a) { o += a[0]; t += a[1]; } }
+      const pm = ids.length ? Math.round(c.m / ids.length * 100) : 0;
+      grid.append(h('div', { class: 'jtile les' },
+        h('div', { class: 'jt1' }, h('span', { class: 'n' }, L.unit || '수업'), h('b', { title: '이 단원 단어·문법 중 익힘 비율' }, pm + '%')),
+        h('div', { class: 'jsub', lang: 'ja', title: L.note?.title || '' }, `${md(L.date)} · ${L.note?.title || ''}`),
+        h('div', { class: 'jmb two' }, h('i', { class: 'm', style: `width:${pm}%` }), h('i', { class: 'l', style: `width:${ids.length ? c.l / ids.length * 100 : 0}%` })),
+        h('div', { class: 'jt2' }, h('span', {}, `익힘 ${c.m}/${ids.length}`), t ? h('span', {}, `정답 ${Math.round(o / t * 100)}%`) : h('span', {}, '아직 안 품'),
+          h('button', { class: 'lnk', onclick: () => showLesson(L) }, '노트'), h('button', { class: 'lnk', onclick: () => quizForIds(ids, L.unit || '수업') }, '문제 ›')))); });
+    if (Ls.length > LIM) grid.append(h('button', { class: 'jmore', onclick: () => { open = !open; draw(); } }, open ? '접기' : `나머지 ${Ls.length - LIM}개 단원 더 보기`)); };
+  draw();
+  return h('section', { class: 'card jcard' }, h('h2', {}, '학원 단원별', h('span', {}, '최근 수업부터 · 막대: 익힘 / 학습 중')), Ls.length ? grid : h('div', { class: 'muted' }, '수업 기록이 아직 없어요.'));
 }
 async function renderJournal(v) {
   v.append(pageHead('공부 일지', '무엇을 공부하고 무엇을 틀렸는지 자동으로 모아요. 매주 월요일에 지난주 메모가 만들어져요.'));
   try { await loadGmap(); } catch { }
   const phone = window.matchMedia('(max-width:900px)').matches;
   const ws = weekStart(), lastWs = addDays(ws, -7);
-  const tabs = phone ? [['memo', '지난주 메모'], ['days', '최근 3일'], ['week', '이번 주'], ['last', '지난 주'], ['unit', '단원별']] : [['week', '이번 주'], ['last', '지난 주'], ['unit', '단원별']];
+  const weeks = [[`이번 주 (${md(ws)}~)`, daysFrom(ws, 7).filter(d => d <= App.today)], [`지난 주 (${md(lastWs)}~${md(addDays(lastWs, 6))})`, daysFrom(lastWs, 7)]];
+  const recent = daysFrom(addDays(App.today, -2), 3);
+  const news = () => typeof newsHistoryCard === 'function' ? newsHistoryCard() : null;
+  if (!phone) { // PC: 탭 없이 한 화면 (메모 → 최근 3일 → 묶음·뉴스 → 학원 단원)
+    v.append(h('div', { class: 'jbody' }, memoCard(lastWs, '지난주', false), daysCard(recent), h('div', { class: 'jsplit' }, unitsCard(weeks), news()), lessonsCard()));
+    return;
+  }
+  const tabs = [['memo', '지난주 메모'], ['days', '최근 3일'], ['unit', '묶음별'], ['les', '학원 단원'], ['news', '뉴스']];
   const pf = studyPrefs.journal = studyPrefs.journal || {};
-  let cur = tabs.some(t => t[0] === pf.tab) ? pf.tab : tabs[0][0];
+  let cur = tabs.some(t => t[0] === pf.tab) ? pf.tab : 'memo';
   const seg = h('div', { class: 'jseg' }), body = h('div', { class: 'jbody' });
   v.append(seg, body);
-  const recent = daysFrom(addDays(App.today, -2), 3);
   const draw = () => {
     seg.innerHTML = ''; seg.append(...tabs.map(([k, n]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { cur = k; pf.tab = k; savePrefs(); draw(); } }, n)));
     body.innerHTML = '';
-    const thisWeek = daysFrom(ws, 7).filter(d => d <= App.today), lastWeek = daysFrom(lastWs, 7);
-    if (cur === 'memo') body.append(memoCard(lastWs, '지난주', false));
-    if (cur === 'days') body.append(daysCard(recent));
-    if (cur === 'week') { if (!phone) body.append(memoCard(lastWs, '지난주', false), daysCard(recent)); body.append(unitsCard(thisWeek, `이번 주 묶음별 정리 (${md(ws)}~)`)); if (phone) body.append(memoCard(ws, '이번 주', true)); if (typeof newsHistoryCard === 'function') body.append(newsHistoryCard()); }
-    if (cur === 'last') { if (!phone) body.append(memoCard(lastWs, '지난주', false)); body.append(unitsCard(lastWeek, `지난 주 묶음별 정리 (${md(lastWs)}~${md(addDays(lastWs, 6))})`)); }
-    if (cur === 'unit') body.append(lessonsCard());
+    body.append(({ memo: () => memoCard(lastWs, '지난주', false), days: () => daysCard(recent), unit: () => unitsCard(weeks), les: () => lessonsCard(), news })[cur]());
   };
   draw();
 }

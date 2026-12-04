@@ -213,7 +213,7 @@ function newsTodayRow() {
   const row = h('button', { class: 'hli', onclick: () => openNews(App.today) }, h('span', { class: 'ck' }), h('span', { class: 't' }, h('b', {}, '오늘의 뉴스'), h('small', {}, '불러오는 중…')), h('span', { class: 'm' }, '5분'));
   loadNews().then(doc => {
     const t = row.querySelector('.t small'), ck = row.querySelector('.ck'), m = row.querySelector('.m');
-    if (!doc) { t.textContent = '아직 없어요 · 직접 기사를 붙여넣어 만들 수 있어요'; return; }
+    if (!doc) { t.textContent = '아침에 준비돼요 · 지금은 예시 기사로 화면을 볼 수 있어요'; return; }
     if (doc.status !== 'ok') { t.textContent = '오늘은 준비하지 못했어요 · 눌러서 이유 보기'; return; }
     const p = prepareNews(doc);
     if (p.hold) { t.textContent = '검수에서 걸러졌어요 · 눌러서 이유 보기'; return; }
@@ -224,17 +224,20 @@ function newsTodayRow() {
 }
 
 /* ---------- 뉴스 읽기 화면 ---------- */
-async function openNews(d = App.today) {
-  const o = overlay('오늘의 뉴스');
+/* 예시 기사: 실제 뉴스가 아직 없을 때 화면이 어떻게 생겼는지 보는 용도 (저장·기록 안 함) */
+async function loadSampleNews() { const d = await fetch('data/news-sample.json').then(r => r.json()); d.date = App.today; d.facts = srcFacts(d.src.title + '\n' + d.srcText); delete d.srcText; return d; }
+async function openNews(d = App.today, given = null) {
+  const o = overlay(given?.sample ? '오늘의 뉴스 · 예시' : '오늘의 뉴스');
   o.body.closest('.ovin')?.classList.add('wide');
   o.body.append(h('div', { class: 'muted' }, '불러오는 중…'));
-  const doc = await loadNews(d);
+  const doc = given || await loadNews(d);
   o.body.innerHTML = '';
   if (!doc || doc.status !== 'ok') {
     o.body.append(h('div', { class: 'card nv-empty' }, h('h2', {}, doc ? '오늘 뉴스를 준비하지 못했어요' : '아직 오늘의 뉴스가 없어요'),
       h('p', { class: 'muted' }, doc?.msg ? `이유: ${doc.msg}` : '매일 아침 자동 문제를 만들 때 함께 준비돼요. Supabase의 daily 함수가 최신인지 확인해 주세요.'),
       h('p', { class: 'muted sm' }, '읽고 싶은 일본어 기사가 있으면 직접 붙여넣어 같은 방식(쉬운 일본어 + 검수)으로 만들 수 있어요.'),
-      App.sample ? h('button', { class: 'btn', onclick: () => { o.close(); newsPasteDialog(); } }, '기사 붙여넣어 만들기') : aiMissing()));
+      h('div', { class: 'row gap' }, h('button', { class: 'btn ghost', onclick: async () => { o.close(); openNews(App.today, await loadSampleNews()); } }, '예시 기사로 화면 보기'),
+        App.sample ? h('button', { class: 'btn', onclick: () => { o.close(); newsPasteDialog(); } }, '기사 붙여넣어 만들기') : aiMissing())));
     return;
   }
   const P = prepareNews(doc);
@@ -254,10 +257,11 @@ async function openNews(d = App.today) {
     h('button', { class: 'btn ghost sm', onclick: e => { pf.hideKo = !pf.hideKo; savePrefs(); art.classList.toggle('hide-ko', pf.hideKo); e.currentTarget.textContent = pf.hideKo ? '해석 보이기' : '해석 가리기'; } }, pf.hideKo ? '해석 보이기' : '해석 가리기'),
     h('button', { class: 'btn ghost sm', onclick: e => { pf.noFuri = !pf.noFuri; savePrefs(); art.classList.toggle('no-furi', pf.noFuri); e.currentTarget.textContent = pf.noFuri ? 'ふりがな 켜기' : 'ふりがな 끄기'; } }, pf.noFuri ? 'ふりがな 켜기' : 'ふりがな 끄기'));
   art.append(tools);
+  if (doc.sample) art.append(h('div', { class: 'nv-sample' }, '예시 기사예요. 실제 뉴스가 아니라 화면과 검수 방식을 보여주려고 만든 글이에요. 문제를 풀어도 기록에 남지 않아요.'));
   if (P.title) art.append(h('h1', { class: 'nv-title', lang: 'ja', html: P.title.html }), P.title.ko ? h('div', { class: 'nv-tko' }, P.title.ko) : null);
   P.sents.forEach((s, i) => art.append(h('div', { class: 'nv-s' }, h('div', { class: 'nv-ja', lang: 'ja', html: s.html }), h('div', { class: 'nv-ko' }, s.ko),
     h('div', { class: 'nv-sb' }, h('button', { class: 'say', title: '듣기', onclick: () => TTS.speak([{ s: 'N', t: s.ja }], 0.95) }, '🔈'),
-      h('button', { class: 'nv-rep', title: '읽기·해석이 이상하면 알려 주세요', onclick: async e => { e.currentTarget.disabled = true; await mergeWrite(newsPath(doc.date), cur => cur ? { ...cur, reports: [...(cur.reports || []), { i, at: Date.now(), ja: s.ja }] } : null).catch(() => {}); toast('신고했어요. 다음 기사 검수에 참고할게요.'); } }, '이상해요')))));
+      doc.sample ? null : h('button', { class: 'nv-rep', title: '읽기·해석이 이상하면 알려 주세요', onclick: async e => { e.currentTarget.disabled = true; await mergeWrite(newsPath(doc.date), cur => cur ? { ...cur, reports: [...(cur.reports || []), { i, at: Date.now(), ja: s.ja }] } : null).catch(() => {}); toast('신고했어요. 다음 기사 검수에 참고할게요.'); } }, '이상해요')))));
   const st = P.stat, tot = st.dict + st.kanji + st.none + (st.fixed || 0);
   art.append(h('div', { class: 'nv-src' },
     h('div', {}, '원문: ', doc.src?.outlet ? `${doc.src.outlet} ` : '', h('span', { lang: 'ja' }, `「${doc.src?.title || ''}」`), doc.src?.link ? [' ', h('a', { href: doc.src.link, target: '_blank', rel: 'noopener' }, '원문 열기 ↗')] : null),
@@ -282,7 +286,7 @@ function newsQuiz(doc, P, o) {
   const qs = P.quiz.map((q, k) => ({ id: `news-${doc.date}-${k}`, area: 'r', sub: '뉴스 독해', items: P.grammar.filter(g => g.id).map(g => g.id).slice(0, 2), passage: P.sents.map(s => s.ja).join(''), prompt: q.q, choices: q.choices, ans: +q.ans, expl: [q.ko, q.expl].filter(Boolean).join('\n') }));
   for (const w of P.words.filter(w => w.id).slice(0, 3)) { const q = vocabQuestion(w.id, /[一-龯]/.test(w.w) ? 'read' : 'mean'); if (q) qs.push(q.choices ? q : finishRule(q)); }
   o.body.innerHTML = '';
-  runQuiz(o.body, qs, { onExit: o.close, onDone: o.close, resumeTitle: '오늘의 뉴스 확인 문제', onFinish: res => { const n = qs.length, ok = res.filter(r => r?.ok).length; mergeWrite(newsPath(doc.date), cur => cur ? { ...cur, read: { at: Date.now(), o: ok, n } } : null).catch(() => {}); } });
+  runQuiz(o.body, qs, { onExit: o.close, onDone: o.close, resume: doc.sample ? false : undefined, noRecord: !!doc.sample, requeue: !doc.sample, resumeTitle: '오늘의 뉴스 확인 문제', onFinish: res => { const n = qs.length, ok = res.filter(r => r?.ok).length; if (!doc.sample) mergeWrite(newsPath(doc.date), cur => cur ? { ...cur, read: { at: Date.now(), o: ok, n } } : null).catch(() => {}); } });
 }
 
 /* ---------- 직접 붙여넣기 (자동 뉴스가 없을 때) ---------- */
@@ -317,7 +321,7 @@ function newsHistoryCard() {
   loadNewsList(14).then(list => {
     box.lastChild.remove();
     if (!list.length) { box.append(h('div', { class: 'muted' }, '아직 뉴스 기록이 없어요.')); return; }
-    box.append(h('div', { class: 'nv-hist' }, list.map(x => h('button', { onclick: () => openNews(x.date) }, h('span', { class: 'd' }, md(x.date)),
+    box.append(h('div', { class: 'nv-hist' }, list.map(x => h('button', { onclick: () => openNews(x.date) }, h('span', { class: 'd' }, x.date.slice(5).replace('-', '/')),
       h('span', { class: 't', lang: 'ja' }, x.status === 'ok' ? plainJa(x.title_ja || x.src?.title || '') : '준비하지 못함'), h('span', { class: 'r' }, x.read ? `문제 ${x.read.o}/${x.read.n}` : '안 읽음')))));
   });
   return box;

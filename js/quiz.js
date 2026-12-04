@@ -213,7 +213,7 @@ function runQuiz(root, qs, opts = {}) {
       if (res[i]) return;
       const ok = k === q.ans; res[i] = { pick: k, ok };
       const resumed = opts.resume && opts.resume.res?.[i];
-      if (!q.retry) {
+      if (!q.retry && !opts.noRecord) {
         const nm0 = (App.newlyMastered || []).length, dm0 = (App.droppedMastered || []).length;
         recordAnswer(q.items, ok, q.area, ok ? null : qRef(q), q.sub, skillOf(q));
         q._nm = (App.newlyMastered || []).slice(nm0); q._dm = (App.droppedMastered || []).slice(dm0); markSeen(q, ok); noteMode(q);

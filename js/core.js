@@ -750,6 +750,27 @@ function kanjiReadMap() {
   }
   return (_kanjiRead = m);
 }
+/* ご飯·お金·引っ越し처럼 앞이나 가운데에 가나가 섞인 단어는 단어 통째로 읽기를 맞춰요 */
+let _mixedRead = null;
+function alignFuri(w, r) {
+  const runs = w.match(/[一-龯々]+|[^一-龯々]+/g) || [];
+  if (runs.some(x => !/[一-龯々]/.test(x) && !/^[぀-ゟー]+$/.test(x))) return null;
+  const re = new RegExp('^' + runs.map(x => /[一-龯々]/.test(x) ? '([぀-ゟー]+?)' : x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('') + '$');
+  const mm = r.match(re); if (!mm) return null;
+  let g = 1; return runs.map(x => /[一-龯々]/.test(x) ? `{${x}|${mm[g++]}}` : x).join('');
+}
+function mixedReadMap() {
+  if (_mixedRead) return _mixedRead;
+  const m = new Map(), bad = new Set();
+  for (const v of allVocab()) {
+    const w = String(v.w || '').split(/[;；]/)[0].trim().replace(/^[～〜]/, ''), r = String(v.r || '').split(/[;；]/)[0].trim().replace(/^[～〜]/, '');
+    if (!/[一-龯々]/.test(w) || !/[぀-ゟ]/.test(w) || /^[一-龯々]+[぀-ゟ]*$/.test(w) || !r) continue; // 한자+오쿠리가나는 기존 방식으로
+    const f = alignFuri(w, r); if (!f) continue;
+    if (m.has(w) && m.get(w) !== f) bad.add(w); else m.set(w, f);
+  }
+  bad.forEach(w => m.delete(w));
+  return (_mixedRead = m);
+}
 function autoFuri(t) {
   t = String(t ?? '');
   if (!/[一-龯]/.test(t)) return t;
@@ -758,7 +779,18 @@ function autoFuri(t) {
   return t.split(/(\{[^{}|]+\|[^{}|]+\}|\[u\][\s\S]*?\[\/u\])/).map((seg, i) => {
     if (i % 2) return seg;
     let out = '', j = 0;
+    const mix = mixedReadMap();
     while (j < seg.length) {
+      // 가나가 섞인 단어 먼저 (ご飯 → ご{飯|はん}): 한자 묶음을 중간에서 자르지 않을 때만
+      let mhit = false;
+      for (let n = Math.min(8, seg.length - j); n >= 2; n--) {
+        const k = seg.slice(j, j + n);
+        if (!/[一-龯々]/.test(k) || !mix.has(k)) continue;
+        if (/[一-龯々]/.test(k[0]) && j > 0 && /[一-龯々]/.test(seg[j - 1])) continue;
+        if (/[一-龯々]/.test(k[n - 1]) && /[一-龯々]/.test(seg[j + n] || '')) continue;
+        out += mix.get(k); j += n; mhit = true; break;
+      }
+      if (mhit) continue;
       if (!/[一-龯々]/.test(seg[j])) { out += seg[j++]; continue; }
       let end = j; while (end < seg.length && /[一-龯々]/.test(seg[end])) end++;
       const blockLen = end - j;

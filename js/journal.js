@@ -1,0 +1,177 @@
+/* 일본어 공부방 · 내 노트 → 공부 일지 (푼 문제 기록을 날짜·묶음·단원별로 모으고, 매주 월요일 AI 메모) */
+'use strict';
+// 저장: journal/<그 주 월요일> = { ws, at, auto, n, hold, summary: [...], improve: [{ tag, text, ids }] }
+const JWD = '일월화수목금토';
+const weekStart = (day = App.today) => { const d = new Date(day + 'T00:00:00'); const k = (d.getDay() + 6) % 7; return addDays(day, -k); };
+const daysFrom = (start, n) => Array.from({ length: n }, (_, i) => addDays(start, i));
+const jLabel = id => { const it = App.byId[id]; return it ? itemLabel(it) : ''; };
+const dayTitle = d => { const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}월 ${x.getDate()}일 (${JWD[x.getDay()]})`; };
+
+/* 기간 기록 모으기: 푼 문항·정답·항목별 맞힘/틀림·새로 익힘·그날 수업 */
+function rangeStats(days) {
+  const set = new Set(days), per = {}, byDay = {};
+  let n = 0, o = 0; const area = {};
+  for (const d of days) {
+    const rows = (App.logs[d.slice(0, 7)] || {})[d] || [];
+    const ds = byDay[d] = { n: 0, o: 0, ids: {}, wrong: [], gram: [], mast: [], lessons: [] };
+    for (const r of rows) {
+      const [a, ok, idsStr, sub] = r; if (a === 'l') continue;
+      n++; ds.n++; if (ok) { o++; ds.o++; }
+      const ar = area[a] = area[a] || [0, 0]; ar[1]++; if (ok) ar[0]++;
+      for (const raw of String(idsStr || '').split(',').filter(Boolean)) {
+        const id = App.alias?.[raw] || raw; if (!App.byId[id]) continue;
+        const p = per[id] = per[id] || { o: 0, x: 0, subs: {} }; if (ok) p.o++; else { p.x++; if (sub) p.subs[sub] = (p.subs[sub] || 0) + 1; }
+        const dp = ds.ids[id] = ds.ids[id] || { o: 0, x: 0 }; if (ok) dp.o++; else dp.x++;
+      }
+    }
+    for (const [id, v] of Object.entries(ds.ids)) { if (v.x) ds.wrong.push(id); if (App.byId[id]?.t === 'g') ds.gram.push(id); }
+  }
+  for (const chunk of Object.values(App.prog)) for (const [id, p] of Object.entries(chunk)) if (p.s === 'm' && set.has(p.md) && App.byId[id] && !App.alias?.[id]) byDay[p.md]?.mast.push(id);
+  for (const L of App.lessons || []) if (set.has(L.date)) byDay[L.date]?.lessons.push({ kind: '수업', t: [L.unit, L.note?.title].filter(Boolean).join(' · '), L });
+  for (const M of App.memos || []) if (set.has(M.date)) byDay[M.date]?.lessons.push({ kind: '회화 모임', t: M.title || M.place || '메모' });
+  return { days, n, o, area, per, byDay };
+}
+/* 묶음(단위) 정하기: 문법은 문법 지도 묶음, 단어는 학원 단원 → 레벨, 한자는 한자 */
+function unitOf(id) {
+  const it = App.byId[id]; if (!it) return null;
+  if (it.t === 'g') { const c = (typeof GMAP !== 'undefined' && GMAP?.cats || []).find(c => c.ids.includes(id)); return c ? '문법 · ' + c.name : `문법 · N${it.l || '?'} 기타`; }
+  if (it.t === 'k') return '한자';
+  const L = (App.lessons || []).find(L => (L.vocabIds || []).includes(id));
+  return L ? `단어 · ${L.unit || '수업'}` : `단어 · N${it.l || '기타'}`;
+}
+function unitRows(st) {
+  const u = {};
+  for (const [id, p] of Object.entries(st.per)) { const k = unitOf(id); if (!k) continue; const x = u[k] = u[k] || { name: k, o: 0, x: 0, ids: [] }; x.o += p.o; x.x += p.x; x.ids.push(id); }
+  return Object.values(u).sort((a, b) => (b.o + b.x) - (a.o + a.x)).slice(0, 10);
+}
+/* 이 항목들로 바로 문제 풀기 */
+function quizForIds(ids, title) {
+  ids = [...new Set(ids)].filter(id => App.byId[id]);
+  const set = new Set(ids);
+  const g = shuffle(bankQuestions(q => q.area === 'g' && (q.items || []).some(id => set.has(id)))).slice(0, 8);
+  const v = shuffle(ids.filter(id => App.byId[id].t !== 'g')).slice(0, 12).map(id => ruleQ(id) || (status(id) === 'm' ? (q => q && !q.choices && q._pool ? finishRule(q) : q)(vocabQuestion(id)) : null)).filter(Boolean);
+  const qs = shuffle(g.concat(v)).slice(0, 15);
+  if (!qs.length) return toast('이 묶음으로 낼 문제가 아직 없어요.');
+  const o = overlay(title || '복습 문제');
+  runQuiz(o.body, qs, { onExit: o.close, onDone: o.close, resumeTitle: '공부 일지 · ' + (title || '복습') });
+}
+
+/* ---------- AI 주간 메모 ---------- */
+async function loadWeekMemo(ws) { try { const s = await App.db.doc('journal/' + ws).get(); return s.exists ? s.data() : null; } catch { return null; } }
+async function makeWeekMemo(ws, { auto = false } = {}) {
+  const days = daysFrom(ws, 7).filter(d => d <= App.today);
+  const st = rangeStats(days), prev = rangeStats(daysFrom(addDays(ws, -7), 7));
+  const base = { ws, at: Date.now(), auto, n: st.n, until: days[days.length - 1] };
+  if (st.n < 15) { const d = { ...base, hold: true }; await App.db.doc('journal/' + ws).set(d); return d; }
+  if (!App.sample) throw { code: 'not_granted' };
+  const pct = (o, n) => n ? Math.round(o / n * 100) : null;
+  const items = Object.entries(st.per).map(([id, p]) => ({ id, label: jLabel(id), m: App.byId[id].m, t: App.byId[id].t, o: p.o, x: p.x, subs: Object.keys(p.subs).slice(0, 3) }));
+  const wrong = items.filter(x => x.x).sort((a, b) => b.x - a.x).slice(0, 25);
+  const units = unitRows(st).map(u => `${u.name}: 맞힘 ${u.o} / 틀림 ${u.x}`);
+  const lessons = Object.values(st.byDay).flatMap(d => d.lessons.map(l => `${l.kind} ${l.t}`));
+  const mastN = Object.values(st.byDay).reduce((a, d) => a + d.mast.length, 0);
+  const prompt = `한국인 일본어 학습자의 한 주 학습 기록입니다. 기록에 있는 사실만 근거로 짧은 학습 메모를 한국어로 쓰세요. 추측하거나 기록에 없는 숫자를 만들지 마세요.
+기간: ${days[0]} ~ ${days[days.length - 1]}
+푼 문항 ${st.n}개, 정답률 ${pct(st.o, st.n)}% (지난주 ${prev.n ? pct(prev.o, prev.n) + '%, ' + prev.n + '문항' : '기록 없음'})
+영역별: ${Object.entries(st.area).map(([a, [o, n]]) => `${AREA[a] || a} ${pct(o, n)}% (${n}문항)`).join(', ')}
+새로 익힘: ${mastN}개
+학원·회화 모임: ${lessons.join(' / ') || '없음'}
+묶음별: ${units.join(' / ')}
+틀린 항목(id|표기|뜻|맞힘|틀림|틀린 문제 유형): ${wrong.map(x => `${x.id}|${x.label}|${x.m}|${x.o}|${x.x}|${x.subs.join(',')}`).join(' ; ')}
+JSON만 출력: {"summary":["이번 주에 무엇을 집중했는지와 정답률 변화 1문장","잘 된 점 또는 반복된 실수 1문장","가장 신경 쓸 점 1문장"],"improve":[{"tag":"접속|구별|의미|단어|한자|읽기 중 하나","text":"무엇이 부족한지 구체적으로 한 줄 (예: な형용사·명사 뒤 なので 접속)","ids":["위 목록의 id만"]}]}
+improve는 틀린 기록이 있는 것만 최대 3개. ids는 반드시 위 틀린 항목 목록에 있는 id만 쓰세요.`;
+  const out = await aiJSON(prompt, { modelTier: 'default' });
+  const valid = new Set(items.map(x => x.id));
+  const d = { ...base, summary: (out?.summary || []).filter(x => typeof x === 'string').slice(0, 3), improve: (out?.improve || []).map(x => ({ tag: String(x.tag || '').slice(0, 6), text: String(x.text || ''), ids: (x.ids || []).filter(id => valid.has(id)) })).filter(x => x.text).slice(0, 3) };
+  await App.db.doc('journal/' + ws).set(d);
+  return d;
+}
+/* 매주 월요일(또는 그 주 처음 열 때) 지난주 메모를 한 번 만들어요 */
+async function autoWeekMemo() {
+  if (!App.db || !App.sample) return;
+  const lastWs = addDays(weekStart(), -7);
+  if (App.state.jmemo === lastWs) return;
+  const cur = await loadWeekMemo(lastWs);
+  if (cur && cur.until >= addDays(lastWs, 6)) { App.state.jmemo = lastWs; saveState(); return; }
+  try { await makeWeekMemo(lastWs, { auto: true }); App.state.jmemo = lastWs; saveState(); } catch { }
+}
+
+/* ---------- 화면 ---------- */
+function memoCard(ws, label, allowMake) {
+  const box = h('section', { class: 'card jcard jai' }, h('div', { class: 'muted sm' }, '메모 불러오는 중…'));
+  const draw = d => {
+    box.innerHTML = '';
+    const head = h('h2', {}, `${label} 학습 메모 `, h('span', { class: 'aitag' }, 'AI 정리'), h('span', {}, d ? (d.hold ? `기록 ${d.n}문항` : `${md(d.ws)}~${md(d.until)} 기록 ${d.n}문항 기준 · ${md(ymd(new Date(d.at)))} 작성`) : ''));
+    box.append(head);
+    if (!d) box.append(h('p', { class: 'muted' }, allowMake ? '이번 주 메모는 다음 주 월요일에 자동으로 만들어져요. 지금까지 기록으로 미리 볼 수도 있어요.' : '이 주의 메모가 아직 없어요.'));
+    else if (d.hold) box.append(h('p', { class: 'muted' }, `이 기간에 푼 문제가 ${d.n}개뿐이라 메모를 쓰지 않았어요 (평가 보류). 15문항 이상 쌓이면 정리할 수 있어요.`));
+    else {
+      box.append(h('ul', { class: 'jsum' }, d.summary.map(s => h('li', {}, s))));
+      if (d.improve?.length) box.append(h('div', { class: 'jlab' }, '개선할 점'), h('div', { class: 'jimp' }, d.improve.map(x => h('div', {}, h('b', {}, x.tag), h('span', {}, x.text),
+        x.ids.length ? h('button', { class: 'btn sm', onclick: () => quizForIds(x.ids, x.text) }, `문제 풀기`) : null))));
+    }
+    box.append(h('div', { class: 'jnote' }, h('span', {}, 'AI가 이 사이트의 풀이 기록(푼 문제·틀린 문제·익힘 변화·수업 기록)만 보고 쓴 메모예요.'),
+      App.sample ? h('button', { class: 'btn ghost sm', onclick: async e => { const done = busy(e.currentTarget, '정리하는 중…'); try { draw(await makeWeekMemo(ws)); } catch (err) { toast(aiErrorText(err), 'err'); done(); } } }, d ? '다시 만들기' : '지금 만들기') : null));
+  };
+  loadWeekMemo(ws).then(draw);
+  return box;
+}
+function daysCard(days) {
+  const st = rangeStats(days);
+  const chips = (ids, cls, max = 4) => { ids = [...new Set(ids)]; return h('div', { class: 'jchips' }, ids.slice(0, max).map(id => h('button', { class: 'jc ' + cls, lang: 'ja', title: App.byId[id]?.m || '', onclick: () => { const it = App.byId[id]; it.t === 'k' ? kanjiDetail(it) : itemDetail(it); } }, jLabel(id))), ids.length > max ? h('span', { class: 'jc more' }, `+${ids.length - max}`) : null); };
+  return h('section', { class: 'card jcard' }, h('h2', {}, '최근 3일', h('span', {}, '날마다 공부한 것')),
+    h('div', { class: 'jdays' }, [...days].reverse().map(d => { const x = st.byDay[d];
+      return h('div', { class: 'jday' }, h('div', { class: 'jd' }, h('b', {}, dayTitle(d)), h('span', {}, d === App.today ? '오늘' : '')),
+        x.lessons.length ? h('div', { class: 'jles' }, x.lessons.map(l => h('button', { onclick: () => l.L && showLesson(l.L) }, h('b', {}, l.kind), ' ', l.t))) : null,
+        x.n ? h('div', { class: 'jkpi' }, h('span', {}, h('b', {}, x.n), '문항'), h('span', {}, h('b', {}, Math.round(x.o / x.n * 100) + '%'), '정답'), h('span', {}, h('b', {}, '+' + x.mast.length), '익힘'))
+          : h('div', { class: 'muted sm' }, x.lessons.length ? '푼 문제는 없어요.' : '공부 기록이 없어요.'),
+        x.gram.length ? [h('div', { class: 'jlab' }, '문제로 푼 문법'), chips(x.gram, '')] : null,
+        x.wrong.length ? [h('div', { class: 'jlab' }, '틀린 것'), chips(x.wrong, 'w')] : null,
+        x.mast.length ? [h('div', { class: 'jlab' }, '새로 익힘'), chips(x.mast, 'm')] : null,
+        x.wrong.length ? h('button', { class: 'btn ghost sm jre', onclick: () => quizForIds(x.wrong, dayTitle(d) + ' 틀린 것') }, '틀린 것 다시 풀기') : null);
+    })));
+}
+function unitsCard(days, title) {
+  const rows = unitRows(rangeStats(days));
+  return h('section', { class: 'card jcard' }, h('h2', {}, title, h('span', {}, '푼 문제를 묶음별로 모았어요')),
+    rows.length ? h('div', { class: 'junits' }, rows.map(u => { const t = u.o + u.x;
+      return h('div', { class: 'junit' }, h('span', { class: 'n' }, u.name), h('div', { class: 'jbar', title: `맞힘 ${u.o} · 틀림 ${u.x}` }, h('i', { class: 'o', style: `width:${u.o / t * 100}%` }), h('i', { class: 'x', style: `width:${u.x / t * 100}%` })),
+        h('span', { class: 'jnum' }, `${u.o}/${t}`), h('button', { class: 'btn ghost sm', onclick: () => quizForIds(u.ids, u.name) }, '다시 풀기')); }))
+      : h('div', { class: 'muted' }, '이 기간에 푼 문제가 없어요.'),
+    rows.length ? h('div', { class: 'jnote' }, '막대: 남색 = 맞힘, 빨강 = 틀림 (같은 항목을 여러 번 풀면 모두 셉니다)') : null);
+}
+function lessonsCard() {
+  const Ls = [...(App.lessons || [])].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 15);
+  const acc = {}; for (const m of Object.values(App.logs)) for (const rows of Object.values(m)) for (const r of rows) for (const raw of String(r[2] || '').split(',')) { const id = App.alias?.[raw] || raw; const a = acc[id] = acc[id] || [0, 0]; a[1]++; if (r[1]) a[0]++; }
+  return h('section', { class: 'card jcard' }, h('h2', {}, '학원 단원별', h('span', {}, '수업 기록에서 나온 단어·문법')),
+    Ls.length ? h('div', { class: 'junits' }, Ls.map(L => { const ids = [...(L.grammarIds || []), ...(L.vocabIds || [])].filter(id => App.byId[id]);
+      const c = { m: 0, l: 0, n: 0 }; let o = 0, t = 0; for (const id of ids) { const s = status(id); c[s === 'a' ? 'l' : s]++; const a = acc[id]; if (a) { o += a[0]; t += a[1]; } }
+      return h('div', { class: 'junit les' }, h('button', { class: 'n', onclick: () => showLesson(L) }, h('b', {}, L.unit || '수업'), h('small', {}, `${md(L.date)} · ${L.note?.title || ''}`)),
+        h('div', { class: 'jbar', title: `익힘 ${c.m} · 학습 중 ${c.l} · 미학습 ${c.n}` }, h('i', { class: 'o', style: `width:${ids.length ? c.m / ids.length * 100 : 0}%` }), h('i', { class: 'l', style: `width:${ids.length ? c.l / ids.length * 100 : 0}%` })),
+        h('span', { class: 'jnum' }, `익힘 ${c.m}/${ids.length}${t ? ` · 정답 ${Math.round(o / t * 100)}%` : ''}`), h('button', { class: 'btn ghost sm', onclick: () => quizForIds(ids, L.unit || '수업') }, '문제')); }))
+      : h('div', { class: 'muted' }, '수업 기록이 아직 없어요.'),
+    Ls.length ? h('div', { class: 'jnote' }, '막대: 남색 = 익힘, 연한 남색 = 학습 중, 회색 = 미학습') : null);
+}
+async function renderJournal(v) {
+  v.append(pageHead('공부 일지', '무엇을 공부하고 무엇을 틀렸는지 자동으로 모아요. 매주 월요일에 지난주 메모가 만들어져요.'));
+  try { await loadGmap(); } catch { }
+  const phone = window.matchMedia('(max-width:900px)').matches;
+  const ws = weekStart(), lastWs = addDays(ws, -7);
+  const tabs = phone ? [['memo', '지난주 메모'], ['days', '최근 3일'], ['week', '이번 주'], ['last', '지난 주'], ['unit', '단원별']] : [['week', '이번 주'], ['last', '지난 주'], ['unit', '단원별']];
+  const pf = studyPrefs.journal = studyPrefs.journal || {};
+  let cur = tabs.some(t => t[0] === pf.tab) ? pf.tab : tabs[0][0];
+  const seg = h('div', { class: 'jseg' }), body = h('div', { class: 'jbody' });
+  v.append(seg, body);
+  const recent = daysFrom(addDays(App.today, -2), 3);
+  const draw = () => {
+    seg.innerHTML = ''; seg.append(...tabs.map(([k, n]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { cur = k; pf.tab = k; savePrefs(); draw(); } }, n)));
+    body.innerHTML = '';
+    const thisWeek = daysFrom(ws, 7).filter(d => d <= App.today), lastWeek = daysFrom(lastWs, 7);
+    if (cur === 'memo') body.append(memoCard(lastWs, '지난주', false));
+    if (cur === 'days') body.append(daysCard(recent));
+    if (cur === 'week') { if (!phone) body.append(memoCard(lastWs, '지난주', false), daysCard(recent)); body.append(unitsCard(thisWeek, `이번 주 묶음별 정리 (${md(ws)}~)`)); if (phone) body.append(memoCard(ws, '이번 주', true)); if (typeof newsHistoryCard === 'function') body.append(newsHistoryCard()); }
+    if (cur === 'last') { if (!phone) body.append(memoCard(lastWs, '지난주', false)); body.append(unitsCard(lastWeek, `지난 주 묶음별 정리 (${md(lastWs)}~${md(addDays(lastWs, 6))})`)); }
+    if (cur === 'unit') body.append(lessonsCard());
+  };
+  draw();
+}

@@ -215,7 +215,7 @@ function runQuiz(root, qs, opts = {}) {
       const resumed = opts.resume && opts.resume.res?.[i];
       if (!q.retry) {
         const nm0 = (App.newlyMastered || []).length, dm0 = (App.droppedMastered || []).length;
-        recordAnswer(q.items, ok, q.area, ok ? null : qRef(q), q.sub);
+        recordAnswer(q.items, ok, q.area, ok ? null : qRef(q), q.sub, skillOf(q));
         q._nm = (App.newlyMastered || []).slice(nm0); q._dm = (App.droppedMastered || []).slice(dm0); markSeen(q, ok); noteMode(q);
         // 틀린 문제는 이 시험 끝에 다른 형태로 한 번 더 (정답률에는 처음 답만 들어가요)
         if (!ok && opts.requeue !== false && !qs.some(x => x.retryOf === q.id)) { const rq = retryOf(q); if (rq) qs.push(rq); }
@@ -253,7 +253,7 @@ function runQuiz(root, qs, opts = {}) {
   function finish() {
     TTS.stop(); clearInterval(timerId);
     if (canResume) clearResume(sid);
-    if (mode === 'exam') qs.forEach((q, k) => { const r = res[k] || { pick: -1 }; r.ok = r.pick === q.ans; res[k] = r; recordAnswer(q.items, r.ok, q.area, r.ok ? null : qRef(q), q.sub); markSeen(q, r.ok); noteMode(q); });
+    if (mode === 'exam') qs.forEach((q, k) => { const r = res[k] || { pick: -1 }; r.ok = r.pick === q.ans; res[k] = r; recordAnswer(q.items, r.ok, q.area, r.ok ? null : qRef(q), q.sub, skillOf(q)); markSeen(q, r.ok); noteMode(q); });
     const by = {};
     const main = qs.map((q, k) => k).filter(k => !qs[k].retry); // 점수는 처음 푼 답만
     main.forEach(k => { const q = qs[k]; const a = by[q.area] = by[q.area] || [0, 0]; a[1]++; if (res[k]?.ok) a[0]++; });

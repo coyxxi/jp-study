@@ -336,7 +336,20 @@ function setStatus(id, s) {
    - 같은 시험 안에서 다시 맞힌 건 세지 않아요 */
 const SESSION_GAP = 2 * 3600e3; const L_INTERVALS = [1, 2, 4];
 const M_INTERVALS = [7, 30, 90]; // 익힘 뒤 확인 문제: 1주 → 1달 → 3달
-function recordAnswer(ids, ok, area, qref, sub) {
+/* 문제가 무엇을 확인하는지 (약점 분석용): 의미 · 빈칸 형태 · 문장 배열 · 읽기 · 표기 · 구별 · 문맥 */
+const SKILL = { mean: '의미', form: '빈칸 형태', order: '문장 배열', read: '읽기', write: '표기', cmp: '비슷한 표현 구별', ctx: '문맥·독해' };
+function skillFromSub(sub, area) {
+  const s = String(sub || '');
+  if (/組み立て/.test(s)) return 'order';
+  if (/表記/.test(s)) return 'write';
+  if (/漢字読み|読み方/.test(s)) return 'read';
+  if (/훈음|의미|뜻|한→일|일→한|言い換え|類義/.test(s)) return 'mean';
+  if (/形式|文章の文法/.test(s)) return 'form';
+  if (/文脈|読解|用法|뉴스/.test(s)) return 'ctx';
+  return area === 'g' ? 'form' : area === 'r' ? 'ctx' : 'mean';
+}
+const skillOf = q => q?.gg || q?.cmp ? 'cmp' : skillFromSub(q?.sub, q?.area);
+function recordAnswer(ids, ok, area, qref, sub, skill) {
   const t = App.today, now = Date.now();
   ids = [...new Set((ids || []).map(canon))];
   for (const id of ids) {
@@ -371,7 +384,7 @@ function recordAnswer(ids, ok, area, qref, sub) {
   }
   const mon = t.slice(0, 7);
   App.logs[mon] = App.logs[mon] || {};
-  const row = [area || 'v', ok ? 1 : 0, (ids || []).join(',')]; if (sub) row.push(String(sub).slice(0, 20));
+  const row = [area || 'v', ok ? 1 : 0, (ids || []).join(',')]; if (sub || skill) row.push(String(sub || '').slice(0, 20)); if (skill) row.push(skill);
   (App.logs[mon][t] = App.logs[mon][t] || []).push(row);
   markDirty('log:' + mon);
   if (!ok && qref) {

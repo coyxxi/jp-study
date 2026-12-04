@@ -9,8 +9,8 @@ const NAV_ICON = {
   stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>',
 };
 const TABS = [['today', NAV_ICON.today, '홈'], ['map', NAV_ICON.map, '지식 지도'], ['note', NAV_ICON.note, '내 노트'], ['learn', NAV_ICON.learn, '학습'], ['stats', NAV_ICON.stats, '분석']];
-const TAB_GROUP = { study: 'note', record: 'note', note: 'note', test: 'learn', talk: 'learn', learn: 'learn' };
-const NOTE_SUBS = [['grammar', '문법', 'study'], ['vocab', '단어', 'study'], ['kanji', '한자', 'study'], ['lesson', '수업 기록', 'record'], ['memo', '회화 모임', 'record']];
+const TAB_GROUP = { study: 'note', record: 'note', note: 'note', journal: 'note', test: 'learn', talk: 'learn', learn: 'learn' };
+const NOTE_SUBS = [['journal', '공부 일지', 'journal'], ['grammar', '문법', 'study'], ['vocab', '단어', 'study'], ['kanji', '한자', 'study'], ['lesson', '수업 기록', 'record'], ['memo', '회화 모임', 'record']];
 const LEARN_SUBS = [['test', '시험·문제', 'test'], ['drill', '순간 작문', 'talk'], ['role', '롤플레이', 'talk']];
 const DEFAULT_BOOKS = ['우키우키 상권', '우키우키 하권', '기타'];
 const books = () => (App.state.books && App.state.books.length) ? App.state.books : DEFAULT_BOOKS;
@@ -36,7 +36,7 @@ function nav(tab, sub) {
   try { localStorage.setItem('jp.tab', grp); } catch { }
   $$('.nav [data-tab], .tabbar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === grp));
   const v = $('#view'); v.innerHTML = ''; window.scrollTo(0, 0);
-  ({ today: renderToday, map: renderMap, study: renderStudy, record: renderRecord, test: renderTest, talk: renderTalk, stats: renderStats, settings: renderSettings })[tab](v, sub);
+  ({ today: renderToday, map: renderMap, journal: renderJournal, study: renderStudy, record: renderRecord, test: renderTest, talk: renderTalk, stats: renderStats, settings: renderSettings })[tab](v, sub);
   if (grp === 'note' || grp === 'learn') groupStrip(v, grp, tab, sub);
   $('#unitFoot').textContent = '학원 진도 · ' + unitText();
   const pr = profile(); const lg = $('.side .logo'); if (lg) { lg.firstChild.textContent = pr.name; $('small', lg).textContent = pr.sub; }
@@ -45,10 +45,10 @@ function nav(tab, sub) {
 // 내 노트 · 학습 메뉴 위의 하위 메뉴 줄 (안쪽 화면의 예전 탭 줄은 숨겨요)
 function groupStrip(v, grp, tab, sub) {
   const list = grp === 'note' ? NOTE_SUBS : LEARN_SUBS;
-  const cur = grp === 'note' ? (tab === 'study' ? (sub || 'vocab') : (sub || 'lesson')) : (tab === 'test' ? 'test' : (sub || 'drill'));
+  const cur = grp === 'note' ? (tab === 'journal' ? 'journal' : tab === 'study' ? (sub || 'vocab') : (sub || 'lesson')) : (tab === 'test' ? 'test' : (sub || 'drill'));
   const old = v.querySelector('.top .tabs'); if (old) old.remove();
   v.prepend(h('div', { class: 'gstrip-tabs' }, h('b', {}, grp === 'note' ? '내 노트' : '학습'),
-    h('div', { class: 'tabs' }, list.map(([k, label, t]) => h('button', { class: k === cur ? 'on' : '', onclick: () => nav(t, k === 'test' ? undefined : k) }, label)))));
+    h('div', { class: 'tabs' }, list.map(([k, label, t]) => h('button', { class: k === cur ? 'on' : '', onclick: () => nav(t, k === 'test' || k === 'journal' ? undefined : k) }, label)))));
 }
 function pageHead(title, subtitle, right) {
   return h('div', { class: 'top' }, h('div', {}, h('h1', {}, title), subtitle ? h('p', {}, subtitle) : null), right || null);
@@ -179,72 +179,7 @@ function saveDay() {
 }
 
 const ONIGIRI_SVG = '<svg viewBox="0 0 100 92" width="58" height="54" aria-hidden="true"><path d="M50 6c8 0 14 6 20 16l20 38c6 12-2 26-16 26H26C12 86 4 72 10 60l20-38C36 12 42 6 50 6z" fill="#fff" stroke="#5A4048" stroke-width="3"/><rect x="28" y="60" width="44" height="26" rx="4" fill="#5A4048"/><circle cx="40" cy="44" r="3.2" fill="#5A4048"/><circle cx="60" cy="44" r="3.2" fill="#5A4048"/><path d="M45 51q5 5 10 0" stroke="#5A4048" stroke-width="2.6" fill="none" stroke-linecap="round"/><ellipse cx="33" cy="51" rx="5" ry="3" fill="#FFC1CF"/><ellipse cx="67" cy="51" rx="5" ry="3" fill="#FFC1CF"/></svg>';
-async function renderToday(v) {
-  const dd = daysBetween(App.today, examDate());
-  const d = new Date();
-  const wd = '일월화수목금토'[d.getDay()];
-  const greet = h('span', {}, '오늘의 공부');
-  // 한 화면에 들어오게: 머리 한 줄 → 왼쪽 오늘의 세트 / 오른쪽 내 실력 한 장
-  v.append(h('div', { class: 'thead' },
-    h('div', { class: 'hhead' }, h('h1', {}, `${d.getMonth() + 1}월 ${d.getDate()}일 ${wd}요일`), greet),
-    h('div', { class: 'tdday' }, h('b', {}, dd > 0 ? `D-${dd}` : dd === 0 ? 'D-DAY' : '완료'), h('span', {}, nextExam().name))));
-  const lr = App.state.autoGen?.lastResult;
-  if (lr && lr.date === App.today && !lr.ok) v.append(h('div', { class: 'note warn' }, `오늘 아침 자동 문제 만들기에 실패했어요 (${lr.msg || ''}). 설정에서 "지금 한 번 만들기"를 눌러 보세요.`));
-  v.append(resumeBanner());
-  const grid = h('div', { class: 'tgrid' }); v.append(grid);
-  if (typeof gmapStrip === 'function') v.append(gmapStrip());
-  const setCard = h('section', { class: 'card tset' }, h('div', { class: 'muted' }, '불러오는 중…'));
-  const side = h('section', { class: 'card tside' });
-  grid.append(setCard, side);
-  // 내 실력: 영역별 정답률(2×2) + 학습 상태 막대 + 최근 수업 한 줄
-  const acc = areaAccuracy(14);
-  const bars = Object.entries(AREA_UI).map(([a, name]) => { const [o, n] = acc[a]; return { a, name, p: n ? Math.round(o / n * 100) : null }; });
-  const measured = bars.filter(b => b.p != null);
-  const weakest = measured.length > 1 ? measured.reduce((x, y) => (y.p < x.p ? y : x)) : null;
-  const st = levelStats(targetLevel());
-  const pct = k => st.total ? st[k] / st.total * 100 : 0;
-  const L = App.lessons[0];
-  side.append(
-    h('h2', {}, `N${targetLevel()} 내 실력`, h('span', {}, '최근 2주 정답률')),
-    h('div', { class: 'tacc' }, bars.map(b => h('div', { class: 'ta' + (weakest && b.a === weakest.a ? ' weak' : '') },
-      h('div', { class: 'tal' }, h('span', {}, b.name), h('b', {}, b.p == null ? '–' : b.p + '%')),
-      h('div', { class: 'tr' }, h('div', { style: `width:${b.p || 0}%` }))))),
-    weakest ? h('p', { class: 'ttip' }, `${josa(weakest.name, '이', '가')} 가장 약해요 → 영역 집중으로 보강`) : h('p', { class: 'ttip soft' }, '문제를 풀면 영역별 정답률이 쌓여요'),
-    h('div', { class: 'tstat' },
-      h('div', { class: 'tstl' }, h('span', {}, '학습 상태'), h('span', { class: 'muted' }, `전체 ${st.total}개`)),
-      h('div', { class: 'stack' }, h('div', { style: `width:${pct('m')}%;background:var(--ok)` }), h('div', { style: `width:${pct('l')}%;background:var(--amber)` }), h('div', { style: `width:${pct('n')}%;background:var(--empty)` })),
-      h('div', { class: 'tleg' }, [['m', '익힘', 'var(--ok)'], ['l', '학습 중', 'var(--amber)'], ['n', '미학습', 'var(--empty)']].map(([k, n, c]) => h('button', { class: 'tlegb', title: '눌러서 단어·한자·문법별로 보기', onclick: () => statusBreakdown(k, n, st) }, h('i', { style: `background:${c}` }), n, ' ', h('b', {}, st[k]))))),
-    L ? h('button', { class: 'tlast', onclick: () => showLesson(L) }, h('span', { class: 'muted' }, `최근 수업 ${md(L.date)}`), h('b', { lang: 'ja' }, L.note?.title || L.unit || '수업 노트'), h('i', {}, '›'))
-      : h('button', { class: 'tlast', onclick: () => nav('record') }, h('span', { class: 'muted' }, '수업 기록'), h('b', {}, '첫 수업 기록하기'), h('i', {}, '›')));
-  // build set
-  const day = await getDay();
-  setCard.innerHTML = '';
-  const sec = day.sec;
-  const kgG = sec.kanji?.gid && findGroup('k', sec.kanji.gid), ggG = sec.gram?.gid && findGroup('g', sec.gram.gid);
-  const rows = [
-    ['review', `복습 단어 ${sec.review.ids.length}개`, reviewDesc(sec.review, day.due), 'c-green', '복습', Math.max(4, sec.review.ids.length * 0.6 | 0)],
-    ['lesson', (sec.lesson.refs.length || sec.lesson.lessonIds.length) ? `수업 문항 ${sec.lesson.refs.length || Math.min(6, sec.lesson.lessonIds.length)}개` : '수업 문항', App.lessons[0] ? (App.lessons[0].unit || '') + ' · ' + (App.lessons[0].note?.title || '') : '수업 기록 후 생성돼요', 'c-blue', '학원', 7],
-    sec.weak && !sec.weak.off && sec.weak.refs?.length ? ['weak', `약점 문법 ${sec.weak.refs.length}문항`, `★약점 표시한 문법 ${focusIds().length}개에서`, 'c-weak', '약점', 5] : null,
-    sec.kanji && kgG ? ['kanji', `한자 묶음 · ${kgG.title}`, (sec.kanji.fresh ? '새 묶음' : '복습 묶음') + ` ${kgG.ids.map(id => App.byId[id]?.c).join('')}` + (sec.kanji.rev?.length ? ` + 복습 ${sec.kanji.rev.length}묶음` : ''), 'c-red', '한자', 8] : null,
-    sec.gram && ggG ? ['gram', `문법 비교 · ${ggG.title}`, '비슷한 문법을 나란히 보고 골라 보기', 'c-blue', '문법', 6] : null,
-    ['drill', `순간 작문 ${sec.drill.ids.length || 3}문장`, '한국어 → 일본어로 바로 말하기', 'c-amber', '회화', 6],
-  ].filter(Boolean);
-  const doneCount = rows.filter(r => sec[r[0]]?.done).length;
-  const left = rows.length - doneCount;
-  greet.textContent = left === rows.length ? `오늘도 한 입씩! ${left}개 남았어요` : left > 0 ? `좋아요! ${left}개만 더 하면 끝` : '오늘 세트 끝! 수고했어요';
-  setCard.append(h('h2', {}, '오늘의 세트' + ((day.round || 1) > 1 ? ` · ${day.round}회차` : ''), h('span', {}, `${doneCount} / ${rows.length} 완료`)));
-  let firstOpen = null;
-  rows.forEach(([key, title, desc, cls, tag, min], idx) => {
-    const s = sec[key];
-    if (!s.done && !firstOpen) firstOpen = key;
-    setCard.append(h('div', { class: 'srow', onclick: () => startSection(key) },
-      h('div', { class: 'num' + (s.done ? ' done' : '') }, s.done ? '✓' : String(idx + 1)),
-      h('div', { class: 't' }, h('b', {}, title), h('p', {}, desc)),
-      h('span', { class: 'chip ' + (s.done ? 'c-green' : cls) }, s.done ? '완료' : tag), h('div', { class: 'min' }, min + '분')));
-  });
-  setCard.append(h('div', { class: 'setfoot' }, h('p', {}, firstOpen ? `순서대로 하면 약 ${rows.reduce((a, r) => a + (sec[r[0]].done ? 0 : r[5]), 0)}분이에요` : '오늘 세트를 모두 마쳤어요!'),
-    firstOpen ? h('button', { class: 'btn', onclick: () => startSection(firstOpen) }, doneCount ? '이어서 시작 →' : '세트 시작 →') : h('div', { class: 'row tight gap' }, h('button', { class: 'btn ghost', onclick: () => nav('test') }, '시험 탭'), h('button', { class: 'btn', onclick: e => newRound(e.currentTarget) }, '새 세트 받기 →'))));
-}
+// 홈 화면(renderToday)은 js/home.js에 있어요
 function reviewDesc(r, due) {
   const m = r.mix;
   if (!m) return '외울 단어에서 골고루' + (due ? ` + 복습할 때 된 것 (${due}개 중 오래된 것부터)` : '');

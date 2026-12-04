@@ -394,6 +394,67 @@ h1,h2,h3{letter-spacing:-.3px}
  .hhead h1{font-size:19px}.tdday{padding:6px 10px}.tdday span{display:none}
  .mr-it{flex-wrap:wrap;row-gap:2px}.mr-m{flex:1 1 100%;order:3;white-space:normal}
 }
+
+/* 공부 일지 */
+.jseg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.jseg button{border:1px solid var(--line);border-radius:8px;padding:7px 14px;font-size:13.5px;font-weight:600;background:var(--card);color:var(--muted)}.jseg button.on{background:var(--btn);border-color:var(--btn);color:#fff}
+.jbody{display:grid;gap:14px}.jcard{display:grid;gap:10px}.jai{border-left:3px solid var(--nv)}
+.jai h2>.aitag{font-size:11px!important;font-weight:700;color:var(--gy)!important;background:var(--g1);border-radius:5px;padding:1px 7px;margin-left:0!important}
+.jsum{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}
+.jlab{font-size:11.5px;font-weight:700;color:var(--muted)}
+.jimp{display:grid;gap:8px}.jimp>div{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13.5px;background:var(--soft)}.jimp b{color:var(--red);font-size:12px;white-space:nowrap}.jimp span{flex:1}
+.jnote{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted);background:var(--soft);border-radius:8px;padding:8px 10px}
+.jdays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.jday{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:7px;align-content:start;background:var(--card)}
+.jd{display:flex;justify-content:space-between;align-items:baseline}.jd b{font-size:15px}.jd span{font-size:12px;color:var(--muted)}
+.jles{display:grid;gap:4px}.jles button{text-align:left;font-size:12.5px;background:var(--t1);border-radius:6px;padding:4px 8px;color:var(--ink)}.jles b{color:var(--nv)}
+.jkpi{display:flex;gap:12px;font-size:12.5px;color:var(--muted)}.jkpi b{color:var(--ink);font-size:15px;margin-right:2px}
+.jchips{display:flex;flex-wrap:wrap;gap:5px}.jc{font-size:12.5px;border-radius:6px;padding:2px 8px;background:var(--g1);color:var(--ink)}.jc.w{background:var(--red2);color:var(--red)}.jc.m{background:var(--t3);color:var(--nv)}.jc.more{color:var(--muted)}
+.jre{justify-self:start}
+.junits{display:grid;gap:8px}.junit{display:grid;grid-template-columns:200px 1fr auto auto;gap:12px;align-items:center;border-top:1px solid var(--line2);padding-top:8px}.junit:first-child{border-top:0;padding-top:0}
+.junit .n{font-weight:700;font-size:14px;text-align:left;display:grid}.junit .n small{font-weight:500;color:var(--muted);font-size:12px}.jnum{font-size:12px;color:var(--muted);white-space:nowrap}
+.jbar{height:8px;border-radius:4px;background:var(--line2);display:flex;overflow:hidden}.jbar i{display:block;height:100%}.jbar .o{background:var(--nv)}.jbar .x{background:var(--red)}.jbar .l{background:var(--b3)}
+@media(max-width:900px){.jdays{grid-template-columns:1fr}.junit{grid-template-columns:1fr auto}.junit .jbar{grid-column:1/-1;order:3}.junit .jnum{order:2;justify-self:end}.junit .btn{order:4;grid-column:1/-1;justify-self:start}.jimp>div{flex-wrap:wrap}.jseg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.jseg button{flex:none}}
+
+/* 홈 (우선순위: 약점 → 할 것 → 넓히기 → 진행) */
+.hsec{display:grid;gap:10px;margin-bottom:16px}
+.hsh{display:flex;align-items:baseline;gap:9px}.hsh h2{margin:0;font-size:16px;white-space:nowrap}.hsh .r{margin-left:auto;font-size:12px;color:var(--muted);text-align:right}
+.hno{font-size:11px;font-weight:800;color:#fff;background:var(--btn);border-radius:5px;padding:1px 6px;align-self:center}
+.hweak{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hwc{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--red);border-radius:12px;padding:14px;display:grid;gap:8px;align-content:start}
+.hwt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hwt b{font-size:17px}.hty{font-size:11px;font-weight:700;background:var(--red2);color:var(--red);border-radius:5px;padding:1px 7px}
+.hwhy{font-size:13.5px;line-height:1.55}.hwtip{font-size:12.5px;color:var(--muted);background:var(--soft);border-radius:8px;padding:6px 9px}
+.hev{display:grid;gap:4px;font-size:12px;color:var(--muted)}.hev>div{display:grid;grid-template-columns:86px 1fr auto;gap:8px;align-items:center}.hev .bar{height:5px;border-radius:3px;background:var(--line2);overflow:hidden}.hev .bar i{display:block;height:100%}
+.hacts{display:flex;gap:6px;flex-wrap:wrap}
+.hhold{display:grid;gap:4px;background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--muted)}.hhold b{color:var(--ink);font-size:13.5px}
+.hnow{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px}
+.hnext{display:grid;gap:6px;align-content:start;background:var(--t1);border-radius:10px;padding:14px}.hnext .k{font-size:11.5px;font-weight:700;color:var(--nv)}.hnext b{font-size:17px}.hnext p{margin:0;font-size:13px;color:var(--muted)}
+.hlist{display:grid;align-content:start}.hli{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid var(--line2);text-align:left;width:100%}.hli:first-child{border-top:0}.hli:hover{background:var(--soft)}
+.hli .ck{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line);flex:none;display:grid;place-items:center;font-size:11px;color:#fff}.hli .ck.on{background:var(--nv);border-color:var(--nv)}
+.hli .t{flex:1;min-width:0;display:grid}.hli .t b{font-size:13.5px;font-weight:600}.hli .t small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hli .m{font-size:12px;color:var(--muted);white-space:nowrap}.hli.done .t b{color:var(--muted)}
+.hext{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hexc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:4px;text-align:left}.hexc:hover{border-color:var(--nv)}.hexc .k{font-size:11.5px;color:var(--muted);font-weight:700}.hexc b{font-size:15px}.hexc .s{font-size:12.5px;color:var(--muted)}
+.hprog{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;font-size:13px;color:var(--muted)}.hprog .k{font-weight:700}.hprog b{color:var(--ink)}
+.hmore{margin-left:auto;color:var(--nv);font-weight:700;font-size:13px}
+@media(max-width:900px){.hweak{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 -14px;padding:0 14px 4px;scrollbar-width:none}.hweak .hwc{flex:0 0 86%;scroll-snap-align:start}.hnow,.hext{grid-template-columns:1fr}.hsh .r{display:none}.hmore{margin-left:0}}
+/* 오늘의 뉴스 */
+.nv-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.nv-art{display:grid;gap:12px}.nv-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.nv-tools .sp{flex:1}
+.nv-tag{font-size:11.5px;font-weight:700;border-radius:5px;padding:1px 7px;background:var(--t1);color:var(--nv)}
+.nv-title{font-size:22px;line-height:2;margin:0}.nv-tko{color:var(--muted);font-size:13.5px;margin-top:-6px}
+.nv-s{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 10px;border-radius:10px}.nv-s:hover{background:var(--soft)}
+.nv-ja{font-size:18px;line-height:2.15}.nv-ko{font-size:13.5px;color:var(--muted);grid-column:1}.nv-sb{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.nv-rep{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;opacity:0;transition:opacity .15s}.nv-s:hover .nv-rep{opacity:1}
+.hide-ko .nv-ko,.hide-ko .nv-tko{visibility:hidden}.no-furi rt{visibility:hidden}
+.nv-g{background:linear-gradient(transparent 62%,var(--b1) 62%);font-weight:600}
+.nv-unv{border-bottom:1.5px dotted var(--muted);cursor:help}
+.nv-src{display:grid;gap:6px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line2);padding-top:10px}.nv-src a{color:var(--nv);font-weight:600}
+.nv-chk{display:flex;flex-direction:column;gap:2px}.nv-chk span{font-size:12px}
+.nv-side{display:grid;gap:12px}
+.nv-wl{display:grid}.nv-w{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:7px 2px;border-top:1px solid var(--line2);font-size:13px;text-align:left}.nv-w:first-child{border-top:0}.nv-w b{font-size:15px}.nv-w small{color:var(--muted)}.nv-w em,.nv-gp em{font-style:normal;font-size:11px;color:var(--gy);background:var(--g1);border-radius:4px;padding:0 4px}
+.nv-gp{display:grid;gap:6px}.nv-gp button{text-align:left;background:var(--soft);border-radius:8px;padding:8px 10px;font-size:13px}.nv-gp b{color:var(--nv)}
+.nv-hist{display:grid;gap:6px}.nv-hist button{display:flex;gap:10px;align-items:center;text-align:left;font-size:13.5px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}.nv-hist .d{color:var(--muted);font-size:12px;width:56px;flex:none}.nv-hist .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nv-hist .r{font-size:12px;color:var(--muted);white-space:nowrap}
+.nv-paste{display:grid;gap:10px;min-width:min(560px,86vw)}.nv-empty{display:grid;gap:10px;max-width:640px}
+@media(max-width:900px){.nv-wrap{grid-template-columns:1fr}.nv-title{font-size:19px}.nv-ja{font-size:17px}.nv-rep{opacity:1}}
 </style>
 </head>
 <body>
@@ -429,6 +490,9 @@ h1,h2,h3{letter-spacing:-.3px}
 <script src="js/study.js"></script>
 <script src="js/groups.js"></script>
 <script src="js/gmap.js"></script>
+<script src="js/journal.js"></script>
+<script src="js/home.js"></script>
+<script src="js/news.js"></script>
 <script src="js/strokes.js"></script>
 <script src="js/lookup.js"></script>
 <script src="js/supa.js"></script>
@@ -473,6 +537,7 @@ h1,h2,h3{letter-spacing:-.3px}
   if (App.state.site !== base) { App.state.site = base; saveState(); }
   App.ready = true;
   setTimeout(() => archiveOldBanks().catch(() => {}), 8000);
+  setTimeout(() => { try { autoWeekMemo(); } catch { } }, 20000); // 매주 월요일(또는 그 주 처음 열 때) 지난주 AI 메모
   setTimeout(() => repairCustomItems().catch(() => 0).then(() => cleanupCustomDups()).catch(() => {}), 5000); // 겹치는 단어 정리 (기록은 합쳐서 남김)
   // 아침 자동 문제처럼 서버에서 만든 새 문제는 조금 뒤에 조용히 검수해요 (많이 쌓여 있으면 설정에서 직접)
   setTimeout(() => { try { ruleFixBanks(); } catch { } const n = App.banks.reduce((a, b) => a + (b.qs || []).filter(q => !q.bad && !q.chk).length, 0); if (n && App.sample) { BG.tasks++; BG.set('새 문제 검수 중…'); checkBank({ limit: 40 }).catch(() => {}).finally(() => { if (--BG.tasks <= 0) { BG.tasks = 0; BG.set(''); } }); } }, 15000);

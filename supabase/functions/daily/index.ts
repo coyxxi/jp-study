@@ -37,8 +37,8 @@ function kstNow() {
 const addDays = (s: string, n: number) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const shuffle = <T>(a: T[]) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-async function gemini(prompt: string): Promise<string> {
-  const body = JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.8, maxOutputTokens: 32768, responseMimeType: "application/json" } });
+async function gemini(prompt: string, temperature = 0.8): Promise<string> {
+  const body = JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature, maxOutputTokens: 32768, responseMimeType: "application/json" } });
   let last = "no model";
   for (const model of [MODEL, ...FALLBACKS.filter((m) => m !== MODEL)]) {
     let r: Response | null = null, j: Any = {};
@@ -100,6 +100,125 @@ function validate(arr: Any, known: Set<string>, fix: (s: string) => string) {
   return out;
 }
 
+
+/* ===================== 오늘의 뉴스 (하루 1개) =====================
+   공개 RSS → 기사 페이지의 요약(meta description) → AI가 쉬운 일본어로 다시 쓰기 → 다른 호출로 검수 → news/<날짜>에 저장
+   원문 본문은 저장하지 않아요(제목·주소·원문에 나온 숫자/가타카나/한자 낱말만 대조용으로). 화면에서 한 번 더 코드로 대조해요(js/news.js). */
+const NEWS_FEEDS = [
+  { url: "https://www3.nhk.or.jp/rss/news/cat1.xml", outlet: "NHK" },
+  { url: "https://news.yahoo.co.jp/rss/topics/domestic.xml", outlet: "Yahoo!ニュース" },
+  { url: "https://news.yahoo.co.jp/rss/topics/science.xml", outlet: "Yahoo!ニュース" },
+  { url: "https://news.yahoo.co.jp/rss/topics/local.xml", outlet: "Yahoo!ニュース" },
+  { url: "https://www3.nhk.or.jp/rss/news/cat2.xml", outlet: "NHK" },
+];
+// 공부용으로 어렵거나 무거운 주제는 빼요
+const NEWS_SKIP = /選挙|首相|大臣|政府|議員|政党|国会|殺|死亡|死去|遺体|逮捕|容疑|事件|事故死|戦争|ミサイル|攻撃|テロ|自殺|性的|暴行|詐欺|訴訟|判決|株価|為替/;
+const decodeEnt = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, "&");
+const stripTags = (s: string) => decodeEnt(s).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+async function fetchText(url: string, ms = 8000) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (study-site news reader)", "Accept-Language": "ja" } }); if (!r.ok) throw new Error("HTTP " + r.status); return await r.text(); } finally { clearTimeout(t); }
+}
+function parseRss(xml: string, outlet: string) {
+  return [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map((m) => {
+    const g = (tag: string) => stripTags((m[0].match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`)) ?? [])[1] ?? "");
+    return { title: g("title"), link: g("link"), desc: g("description"), pub: g("pubDate"), outlet };
+  }).filter((x) => x.title && /^https?:\/\//.test(x.link));
+}
+async function pageSummary(link: string) {
+  try {
+    const html = await fetchText(link, 8000);
+    for (const re of [/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i, /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:)?description["']/i]) {
+      const m = html.match(re); if (m) return stripTags(m[1]);
+    }
+  } catch (e) { console.error("page", link, String(e)); }
+  return "";
+}
+const z2h = (s: string) => String(s || "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[，、](?=\d{3})/g, "");
+function srcFacts(text: string) {
+  const t = z2h(text);
+  return { nums: [...new Set(t.match(/\d+(?:[.,]\d+)?/g) ?? [])].map((x) => x.replace(/,/g, "")), kata: [...new Set(t.match(/[ァ-ヺー]{2,}/g) ?? [])], kanji: [...new Set(t.match(/[一-龯々〆ヶ]{2,}/g) ?? [])] };
+}
+const NEWS_SPEC = (level: number) => `규칙
+- 기사(제목·요약)에 있는 사실만 쓰세요. 숫자·날짜·시간·금액·인명·지명·단체명은 기사와 똑같이 쓰고(숫자는 아라비아 숫자), 기사에 없는 원인·의견·전망·배경 설명을 덧붙이지 마세요. 확실하지 않으면 그 내용을 빼세요.
+- 문장 수는 기사 정보의 양에 맞춰 2~5문장. 정보가 적으면 문장을 줄이세요(억지로 늘리지 않기).
+- JLPT N${level}~N${Math.max(1, level - 1)} 수준의 쉬운 어휘와 문법, です・ます체. 고유명사 표기는 기사 그대로.
+- furi: ja와 글자 하나하나가 완전히 같은 문장에, 모든 한자에 {漢字|よみ} 형식으로 이 문맥에서의 히라가나 읽기를 붙이세요. 예: {毎朝|まいあさ}{起|お}きます. 사람 이름·땅 이름처럼 읽기를 확신할 수 없으면 읽기를 붙이지 말고 한자만 그대로 두세요.
+- ko: 일본어 문장의 뜻을 더하거나 빼지 않은 자연스러운 한국어 번역.
+- words: 학습할 단어 5~8개 {"w":"사전형 표기","r":"히라가나 읽기","m":"이 문맥에서의 한국어 뜻"} (문장에 실제로 나온 단어만)
+- grammar: 문장에 쓰인 학습 문법 2~4개 {"p":"〜そうだ(伝聞)","span":"문장에 나온 부분 그대로","ko":"뜻·쓰임 한 줄"}
+- quiz: 기사 내용 이해 문제 2개 {"q":"일본어 질문","choices":["","","",""],"ans":0,"ko":"질문의 한국어 뜻","expl":"한국어 해설(어느 문장이 근거인지)"} 정답은 기사 문장만으로 판단할 수 있고 하나뿐이어야 해요.
+- topic: 생활|사회|날씨·계절|문화|과학|일·경제 중 하나`;
+const NEWS_SCHEMA = `{"title_ja":"","title_furi":"","title_ko":"","sents":[{"ja":"","furi":"","ko":""}],"words":[],"grammar":[],"quiz":[],"topic":""}`;
+function newsWriterPrompt(src: Any, level: number) {
+  return `당신은 일본어 교사입니다. 아래 일본 뉴스 기사를 한국인 학습자(JLPT N${level})가 읽을 수 있게 쉬운 일본어로 다시 쓰세요.
+[기사]
+제목: ${src.title}
+요약: ${src.text}
+
+${NEWS_SPEC(level)}
+JSON만 출력: ${NEWS_SCHEMA}`;
+}
+function newsCheckerPrompt(src: Any, draft: Any, level: number) {
+  return `당신은 꼼꼼한 일본어 교재 검수자입니다. 아래 [기사]를 쉬운 일본어로 다시 쓴 [초안]을 한 줄씩 검사하고 고치세요.
+[기사]
+제목: ${src.title}
+요약: ${src.text}
+
+[초안]
+${JSON.stringify(draft)}
+
+검사할 것
+1. 사실: 초안의 모든 내용이 기사에 있는가? 숫자·날짜·이름·장소가 기사와 똑같은가? 기사에 없는 내용은 지우세요. 고칠 수 없는 문장은 통째로 빼세요.
+2. 일본어: 문법이 맞고 자연스러운가? N${level} 수준인가?
+3. 읽기: furi의 모든 {漢字|よみ}가 이 문맥에서 맞는 읽기인가? (예: 今日 きょう/こんにち, 一日 ついたち/いちにち, 人気 にんき/ひとけ 구분, 연탁·촉음 포함) 확신할 수 없는 고유명사는 {}를 없애고 한자만 남기세요. furi에서 {} 표시를 지운 글자는 ja와 완전히 같아야 해요.
+4. 번역: ko가 일본어 뜻과 정확히 같은가? 더하거나 뺀 것이 없는가?
+5. 단어: w·r·m이 맞는가? 문장에 실제로 나오는가?
+6. 문법: span이 문장에 그대로 있는가? 설명이 맞는가?
+7. 문제: 정답이 기사 문장만으로 하나로 정해지는가? 오답이 확실히 틀렸는가? 아니면 고치거나 빼세요.
+결과를 같은 형태로 고쳐서 돌려주세요. 새 내용은 추가하지 마세요.
+JSON만 출력: {"ok":true,"issues":[{"where":"sents[0].furi","what":"무엇이 틀렸고 어떻게 고쳤는지"}],"fixed":${NEWS_SCHEMA}}
+ok는 고친 뒤 결과가 기사와 사실이 맞고 학습용으로 안전하면 true, 사실 확인이 안 되면 false.`;
+}
+
+
+async function makeNews(admin: Any, uid: string, rows: Any[], state: Any, today: string) {
+  const path = "news/" + today;
+  if (state.news?.on === false || rows.some((r) => r.path === path)) return;
+  const save = (data: Any) => admin.from("docs").upsert({ user_id: uid, path, data, updated_at: new Date().toISOString() }, { onConflict: "user_id,path" });
+  const exams: Any[] = (state.exams?.length ? state.exams : [{ date: "2026-12-06", level: 5 }]).slice().sort((a: Any, b: Any) => a.date.localeCompare(b.date));
+  const level = Math.max(3, +((exams.find((e) => e.date >= today) ?? exams[exams.length - 1])?.level ?? 4)); // 뉴스는 N3~N5 사이로
+  const used = new Set(rows.filter((r) => r.path.startsWith("news/")).map((r) => r.data?.src?.link).filter(Boolean));
+  const tried: string[] = [];
+  // 날마다 다른 피드부터 (분야가 돌아가게)
+  const start = Math.floor(Date.parse(today) / 864e5) % NEWS_FEEDS.length;
+  for (let f = 0; f < NEWS_FEEDS.length; f++) {
+    const feed = NEWS_FEEDS[(start + f) % NEWS_FEEDS.length];
+    let items: Any[] = [];
+    try { items = parseRss(await fetchText(feed.url), feed.outlet); } catch (e) { tried.push(`${feed.outlet} 피드 못 읽음(${String((e as Error).message ?? e).slice(0, 40)})`); continue; }
+    for (const it of items.slice(0, 12)) {
+      if (used.has(it.link) || NEWS_SKIP.test(it.title)) continue;
+      const summary = (await pageSummary(it.link)) || it.desc;
+      const text = summary.replace(/\s+/g, " ").trim().slice(0, 1200);
+      if (text.length < 40 || NEWS_SKIP.test(text)) continue; // 요약이 너무 짧으면 지어낼 위험이 커서 건너뛰어요
+      const src = { title: it.title, text, link: it.link, outlet: it.outlet, pub: it.pub };
+      try {
+        const draft = parseLoose(await gemini(newsWriterPrompt(src, level), 0.3));
+        if (!draft || !Array.isArray(draft.sents)) throw new Error("초안 형식 오류");
+        const checked = parseLoose(await gemini(newsCheckerPrompt(src, draft, level), 0.1));
+        const fx = checked?.fixed && Array.isArray(checked.fixed.sents) ? checked.fixed : null;
+        if (!fx || checked.ok === false) { tried.push(`검수 통과 못 함: ${it.title.slice(0, 20)}`); continue; } // 검수에서 걸리면 다음 기사로
+        await save({ date: today, status: "ok", level, topic: fx.topic ?? "", src: { title: src.title, link: src.link, outlet: src.outlet, pub: src.pub }, facts: srcFacts(src.title + "\n" + src.text),
+          title_ja: fx.title_ja ?? "", title_furi: fx.title_furi ?? "", title_ko: fx.title_ko ?? "", sents: (fx.sents ?? []).slice(0, 6), words: fx.words ?? [], grammar: fx.grammar ?? [], quiz: (fx.quiz ?? []).slice(0, 3),
+          check: { ok: true, issues: (checked.issues ?? []).slice(0, 12) }, at: Date.now(), by: "daily" });
+        return;
+      } catch (e) { tried.push(`AI 처리 실패: ${String((e as Error).message ?? e).slice(0, 40)}`); }
+      if (tried.length > 6) break;
+    }
+  }
+  await save({ date: today, status: "fail", msg: tried.slice(0, 4).join(" / ") || "쓸 만한 기사를 찾지 못했어요", at: Date.now(), by: "daily" });
+}
+
 async function runFor(admin: Any, uid: string, state: Any, today: string, hm: string) {
   const setResult = async (r: Any) => {
     const { data } = await admin.from("docs").select("data").eq("user_id", uid).eq("path", "state/main").maybeSingle();
@@ -113,6 +232,7 @@ async function runFor(admin: Any, uid: string, state: Any, today: string, hm: st
       const { data, error } = await admin.from("docs").select("path,data").eq("user_id", uid).range(from, from + 999);
       if (error) throw error; rows.push(...data); if (data.length < 1000) break;
     }
+    try { await makeNews(admin, uid, rows, state, today); } catch (e) { console.error("news", e); } // 뉴스는 문제 만들기와 따로 (실패해도 문제는 계속)
     const pick = (pre: string) => rows.filter((r) => r.path.startsWith(pre));
     const banks = pick("qbank/").map((r) => r.data);
     const unseen = banks.reduce((n, b) => n + (b.qs ?? []).filter((q: Any) => !q.seen && !q.bad).length, 0);

@@ -40,6 +40,8 @@ function nav(tab, sub) {
   if (grp === 'note' || grp === 'learn') groupStrip(v, grp, tab, sub);
   $('#unitFoot').textContent = '학원 진도 · ' + unitText();
   const pr = profile(); const lg = $('.side .logo'); if (lg) { lg.firstChild.textContent = pr.name; $('small', lg).textContent = pr.sub; }
+  const rb = $('.rbrand'); if (rb) rb.dataset.tip = `${pr.name} · 학원 진도 ${unitText()}`;
+  $('#setBtn')?.classList.toggle('on', tab === 'settings');
   document.title = pr.name;
 }
 // 내 노트 · 학습 메뉴 위의 하위 메뉴 줄 (안쪽 화면의 예전 탭 줄은 숨겨요)
@@ -66,6 +68,14 @@ function modal(content, { wide = false } = {}) {
 }
 function busy(btn, text) { const o = btn.textContent; btn.disabled = true; btn.textContent = text; return () => { btn.disabled = false; btn.textContent = o; }; }
 function aiMissing() { return h('div', { class: 'note warn' }, 'AI 기능이 아직 연결되지 않았어요. 설치 안내서의 "AI 연결" 단계를 확인해 주세요.'); }
+
+/* 다크 모드 버튼: 누를 때마다 밝게 ↔ 어둡게 (이 기기에만 기억해요) */
+const MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+const SUN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+function drawThemeBtn() { const b = $('#themeBtn'); if (!b) return; const d = isDark(); b.innerHTML = d ? SUN_SVG : MOON_SVG; b.dataset.tip = d ? '밝은 모드' : '다크 모드'; b.setAttribute('aria-label', b.dataset.tip); }
+function toggleTheme() { const t = isDark() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('jp.theme', t); } catch { } drawThemeBtn(); }
+document.addEventListener('DOMContentLoaded', drawThemeBtn);
 
 /* =================== TODAY =================== */
 async function getDay() {

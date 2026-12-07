@@ -184,8 +184,12 @@ ok는 고친 뒤 결과가 기사와 사실이 맞고 학습용으로 안전하�
 
 async function makeNews(admin: Any, uid: string, rows: Any[], state: Any, today: string) {
   const path = "news/" + today;
-  if (state.news?.on === false || rows.some((r) => r.path === path)) return;
-  const save = (data: Any) => admin.from("docs").upsert({ user_id: uid, path, data, updated_at: new Date().toISOString() }, { onConflict: "user_id,path" });
+  if (state.news?.on === false) return;
+  // 이미 만들었으면 끝. 실패했으면 다음 시간에 다시 (하루 최대 3번)
+  const prev = rows.find((r) => r.path === path)?.data;
+  if (prev && (prev.status !== "fail" || (prev.tries ?? 1) >= 3)) return;
+  const tries = (prev?.tries ?? 0) + 1;
+  const save = (data: Any) => admin.from("docs").upsert({ user_id: uid, path, data: data.status === "fail" ? { ...data, tries } : data, updated_at: new Date().toISOString() }, { onConflict: "user_id,path" });
   const exams: Any[] = (state.exams?.length ? state.exams : [{ date: "2026-12-06", level: 5 }]).slice().sort((a: Any, b: Any) => a.date.localeCompare(b.date));
   const level = Math.max(3, +((exams.find((e) => e.date >= today) ?? exams[exams.length - 1])?.level ?? 4)); // 뉴스는 N3~N5 사이로
   const used = new Set(rows.filter((r) => r.path.startsWith("news/")).map((r) => r.data?.src?.link).filter(Boolean));
@@ -219,6 +223,13 @@ async function makeNews(admin: Any, uid: string, rows: Any[], state: Any, today:
   await save({ date: today, status: "fail", msg: tried.slice(0, 4).join(" / ") || "쓸 만한 기사를 찾지 못했어요", at: Date.now(), by: "daily" });
 }
 
+async function newsFor(admin: Any, uid: string, state: Any, today: string) {
+  try {
+    const { data, error } = await admin.from("docs").select("path,data").eq("user_id", uid).like("path", "news/%");
+    if (error) throw error;
+    await makeNews(admin, uid, data ?? [], state, today);
+  } catch (e) { console.error("news", uid, e); }
+}
 async function runFor(admin: Any, uid: string, state: Any, today: string, hm: string) {
   const setResult = async (r: Any) => {
     const { data } = await admin.from("docs").select("data").eq("user_id", uid).eq("path", "state/main").maybeSingle();
@@ -232,7 +243,6 @@ async function runFor(admin: Any, uid: string, state: Any, today: string, hm: st
       const { data, error } = await admin.from("docs").select("path,data").eq("user_id", uid).range(from, from + 999);
       if (error) throw error; rows.push(...data); if (data.length < 1000) break;
     }
-    try { await makeNews(admin, uid, rows, state, today); } catch (e) { console.error("news", e); } // 뉴스는 문제 만들기와 따로 (실패해도 문제는 계속)
     const pick = (pre: string) => rows.filter((r) => r.path.startsWith(pre));
     const banks = pick("qbank/").map((r) => r.data);
     const unseen = banks.reduce((n, b) => n + (b.qs ?? []).filter((q: Any) => !q.seen && !q.bad).length, 0);
@@ -364,6 +374,9 @@ Deno.serve(async (req) => {
   const jobs: Promise<void>[] = [];
   for (const s of states ?? []) {
     const ag = { on: true, hour: 7, ...(s.data?.autoGen ?? {}) };
+    // 뉴스: 자동 문제를 껐거나 안 푼 문제가 많아 건너뛰는 날에도 매일 만들어요.
+    // 정한 시각이 지났는데 오늘 뉴스가 없으면 (예약 실행을 놓쳤어도) 다음 정각에 만들어요.
+    if (s.data?.news?.on !== false && (force || hour >= +(s.data?.news?.hour ?? ag.hour))) jobs.push(newsFor(admin, s.user_id, s.data ?? {}, today));
     if (!ag.on) continue;
     if (!force && (hour !== +ag.hour || ag.last === today)) continue;
     jobs.push(runFor(admin, s.user_id, s.data ?? {}, today, hm));

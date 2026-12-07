@@ -1202,7 +1202,7 @@ function renderSettings(v) {
     } catch (e) { toast(aiErrorText(e), 'err'); } finally { done(); }
   } }, '지금 한 번 만들기');
   right.append(card('매일 아침 자동 문제', '',
-    h('p', { class: 'muted sm' }, '정한 시각에 최근 수업·복습·오답·약한 영역을 바탕으로 15~20문항을 미리 만들어 둬요. 안 푼 문제가 40개 넘게 쌓여 있으면 그날은 건너뛰어요.'),
+    h('p', { class: 'muted sm' }, '정한 시각에 최근 수업·복습·오답·약한 영역을 바탕으로 15~20문항을 미리 만들어 둬요. 안 푼 문제가 40개 넘게 쌓여 있으면 그날은 건너뛰어요. 오늘의 뉴스는 건너뛰는 날에도 이 시각에 매일 만들어요.'),
     h('div', { class: 'row wrap' }, h('label', {}, onIn, ' 자동으로 만들기'), h('label', {}, '시각 ', hourSel)),
     h('div', { class: 'kv' }, h('span', {}, '최근 실행'), h('b', { class: lr && !lr.ok ? 'red' : '' }, lastLine)),
     h('div', { class: 'row end' }, nowBtn, h('button', { class: 'btn sm', onclick: () => { App.state.autoGen = Object.assign({}, App.state.autoGen || {}, { on: onIn.checked, hour: +hourSel.value }); save(onIn.checked ? `매일 ${hourSel.selectedOptions[0].textContent}에 문제를 만들어요.` : '자동 만들기를 껐어요.'); } }, '저장'))));

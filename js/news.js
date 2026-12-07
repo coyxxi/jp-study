@@ -223,6 +223,16 @@ function newsTodayRow() {
   return row;
 }
 
+/* 원문 링크: 원문 · 보관본(원문이 내려가도 열려요) · 제목으로 찾기 */
+function srcLinks(src) {
+  if (!src) return [];
+  const a = (href, t, title) => h('a', { href, target: '_blank', rel: 'noopener', title }, t);
+  const q = encodeURIComponent(`"${String(src.title || '').slice(0, 60)}"`);
+  return [src.link ? a(src.link, '원문 ↗', '뉴스사 페이지 (시간이 지나면 내려갈 수 있어요)') : null,
+    src.archive ? a(src.archive, '보관본 ↗', '인터넷 아카이브에 저장해 둔 원문 (원문이 내려가도 열려요)') : null,
+    src.title ? a('https://www.google.com/search?q=' + q, '제목으로 찾기 ↗', '원문 제목으로 검색') : null,
+    src.archive ? null : h('span', { class: 'muted' }, '원문이 안 열리면 제목으로 찾아보세요')].filter(Boolean);
+}
 /* ---------- 뉴스 읽기 화면 ---------- */
 /* 예시 기사: 실제 뉴스가 아직 없을 때 화면이 어떻게 생겼는지 보는 용도 (저장·기록 안 함) */
 async function loadSampleNews() { const d = await fetch('data/news-sample.json').then(r => r.json()); d.date = App.today; d.facts = srcFacts(d.src.title + '\n' + d.srcText); delete d.srcText; return d; }
@@ -245,7 +255,7 @@ async function openNews(d = App.today, given = null) {
     o.body.append(h('div', { class: 'card nv-empty' }, h('h2', {}, '검수에서 걸러진 기사예요'),
       h('p', { class: 'muted' }, '틀린 내용이나 읽기를 보여주지 않으려고 이 기사는 공부용으로 쓰지 않았어요.'),
       h('ul', { class: 'sm' }, [...(doc.check?.ok === false ? ['AI 검수에서 원문과 사실이 맞는지 확인하지 못했어요'] : []), ...P.dropped.map(x => `문장 ${x.i + 1}: ${x.why}`), ...(P.sents.length < 2 ? ['남은 문장이 2개보다 적어요'] : [])].map(x => h('li', {}, x))),
-      doc.src?.link ? h('a', { class: 'btn ghost sm', href: doc.src.link, target: '_blank', rel: 'noopener' }, '원문 열기 ↗') : null,
+      doc.src?.link ? h('div', { class: 'nv-links' }, ...srcLinks(doc.src)) : null,
       App.sample ? h('button', { class: 'btn sm', onclick: () => { o.close(); newsPasteDialog(); } }, '다른 기사 붙여넣기') : null));
     return;
   }
@@ -264,7 +274,8 @@ async function openNews(d = App.today, given = null) {
       doc.sample ? null : h('button', { class: 'nv-rep', title: '읽기·해석이 이상하면 알려 주세요', onclick: async e => { e.currentTarget.disabled = true; await mergeWrite(newsPath(doc.date), cur => cur ? { ...cur, reports: [...(cur.reports || []), { i, at: Date.now(), ja: s.ja }] } : null).catch(() => {}); toast('신고했어요. 다음 기사 검수에 참고할게요.'); } }, '이상해요')))));
   const st = P.stat, tot = st.dict + st.kanji + st.none + (st.fixed || 0);
   art.append(h('div', { class: 'nv-src' },
-    h('div', {}, '원문: ', doc.src?.outlet ? `${doc.src.outlet} ` : '', h('span', { lang: 'ja' }, `「${doc.src?.title || ''}」`), doc.src?.link ? [' ', h('a', { href: doc.src.link, target: '_blank', rel: 'noopener' }, '원문 열기 ↗')] : null),
+    h('div', {}, '원문: ', doc.src?.outlet ? `${doc.src.outlet} ` : '', h('span', { lang: 'ja' }, `「${doc.src?.title || ''}」`)),
+    doc.sample ? null : h('div', { class: 'nv-links' }, ...srcLinks(doc.src)),
     h('div', { class: 'nv-chk' },
       h('span', {}, doc.check?.ok ? '✓ AI 2차 검수(원문과 사실·읽기·번역 대조)' : 'AI 2차 검수 정보 없음'),
       h('span', {}, `✓ 숫자·이름 원문 대조${P.dropped.length ? ` (맞지 않는 문장 ${P.dropped.length}개 뺐어요)` : ''}`),

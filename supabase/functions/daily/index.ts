@@ -125,14 +125,33 @@ function parseRss(xml: string, outlet: string) {
     return { title: g("title"), link: g("link"), desc: g("description"), pub: g("pubDate"), outlet };
   }).filter((x) => x.title && /^https?:\/\//.test(x.link));
 }
-async function pageSummary(link: string) {
+/* 기사 페이지: 요약문 + 정식 주소(canonical). 페이지가 안 열리면 ok:false → 그 기사는 안 써요 (링크가 처음부터 죽은 기사 방지) */
+async function pageInfo(link: string) {
   try {
     const html = await fetchText(link, 8000);
+    let summary = "";
     for (const re of [/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i, /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:)?description["']/i]) {
-      const m = html.match(re); if (m) return stripTags(m[1]);
+      const m = html.match(re); if (m) { summary = stripTags(m[1]); break; }
     }
-  } catch (e) { console.error("page", link, String(e)); }
-  return "";
+    if (/お探しのページは見つかりませんでした|ページが見つかりません|404 Not Found/.test(html.slice(0, 20000)) && !summary) return { ok: false, summary: "", canon: "" };
+    const cm = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i) ?? html.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i);
+    const canon = cm && /^https:\/\//.test(decodeEnt(cm[1])) ? decodeEnt(cm[1]) : "";
+    return { ok: true, summary, canon };
+  } catch (e) { console.error("page", link, String(e)); return { ok: false, summary: "", canon: "" }; }
+}
+/* 인터넷 아카이브(Wayback Machine)에 원문을 보관 → 원문이 내려가도 '보관본'으로 볼 수 있어요 */
+async function archiveSave(url: string, today: string) {
+  const fallback = `https://web.archive.org/web/${today.replace(/-/g, "")}/${url}`;
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const r = await fetch("https://web.archive.org/save/" + url, { signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (study-site news reader)" } });
+      const loc = r.headers.get("content-location") ?? "";
+      if (/^\/web\/\d{8,14}\//.test(loc)) return "https://web.archive.org" + loc;
+      const m = r.url.match(/web\.archive\.org\/web\/(\d{8,14})\//); if (m) return r.url;
+      return r.ok ? fallback : "";
+    } finally { clearTimeout(t); }
+  } catch (e) { console.error("archive", url, String(e)); return ""; }
 }
 const z2h = (s: string) => String(s || "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[，、](?=\d{3})/g, "");
 function srcFacts(text: string) {
@@ -192,7 +211,7 @@ async function makeNews(admin: Any, uid: string, rows: Any[], state: Any, today:
   const save = (data: Any) => admin.from("docs").upsert({ user_id: uid, path, data: data.status === "fail" ? { ...data, tries } : data, updated_at: new Date().toISOString() }, { onConflict: "user_id,path" });
   const exams: Any[] = (state.exams?.length ? state.exams : [{ date: "2026-12-06", level: 5 }]).slice().sort((a: Any, b: Any) => a.date.localeCompare(b.date));
   const level = Math.max(3, +((exams.find((e) => e.date >= today) ?? exams[exams.length - 1])?.level ?? 4)); // 뉴스는 N3~N5 사이로
-  const used = new Set(rows.filter((r) => r.path.startsWith("news/")).map((r) => r.data?.src?.link).filter(Boolean));
+  const used = new Set(rows.filter((r) => r.path.startsWith("news/")).flatMap((r) => [r.data?.src?.link, r.data?.src?.rss]).filter(Boolean));
   const tried: string[] = [];
   // 날마다 다른 피드부터 (분야가 돌아가게)
   const start = Math.floor(Date.parse(today) / 864e5) % NEWS_FEEDS.length;
@@ -202,17 +221,21 @@ async function makeNews(admin: Any, uid: string, rows: Any[], state: Any, today:
     try { items = parseRss(await fetchText(feed.url), feed.outlet); } catch (e) { tried.push(`${feed.outlet} 피드 못 읽음(${String((e as Error).message ?? e).slice(0, 40)})`); continue; }
     for (const it of items.slice(0, 12)) {
       if (used.has(it.link) || NEWS_SKIP.test(it.title)) continue;
-      const summary = (await pageSummary(it.link)) || it.desc;
+      const pi = await pageInfo(it.link);
+      if (!pi.ok) { tried.push(`원문이 안 열림: ${it.title.slice(0, 20)}`); continue; } // 링크가 열리는 기사만
+      const summary = pi.summary || it.desc;
       const text = summary.replace(/\s+/g, " ").trim().slice(0, 1200);
       if (text.length < 40 || NEWS_SKIP.test(text)) continue; // 요약이 너무 짧으면 지어낼 위험이 커서 건너뛰어요
-      const src = { title: it.title, text, link: it.link, outlet: it.outlet, pub: it.pub };
+      const link = pi.canon || it.link;
+      const src = { title: it.title, text, link, outlet: it.outlet, pub: it.pub };
+      const archP = archiveSave(link, today); // AI가 쓰는 동안 보관도 같이 해요
       try {
         const draft = parseLoose(await gemini(newsWriterPrompt(src, level), 0.3));
         if (!draft || !Array.isArray(draft.sents)) throw new Error("초안 형식 오류");
         const checked = parseLoose(await gemini(newsCheckerPrompt(src, draft, level), 0.1));
         const fx = checked?.fixed && Array.isArray(checked.fixed.sents) ? checked.fixed : null;
         if (!fx || checked.ok === false) { tried.push(`검수 통과 못 함: ${it.title.slice(0, 20)}`); continue; } // 검수에서 걸리면 다음 기사로
-        await save({ date: today, status: "ok", level, topic: fx.topic ?? "", src: { title: src.title, link: src.link, outlet: src.outlet, pub: src.pub }, facts: srcFacts(src.title + "\n" + src.text),
+        await save({ date: today, status: "ok", level, topic: fx.topic ?? "", src: { title: src.title, link: src.link, rss: it.link !== src.link ? it.link : undefined, archive: (await archP) || undefined, outlet: src.outlet, pub: src.pub }, facts: srcFacts(src.title + "\n" + src.text),
           title_ja: fx.title_ja ?? "", title_furi: fx.title_furi ?? "", title_ko: fx.title_ko ?? "", sents: (fx.sents ?? []).slice(0, 6), words: fx.words ?? [], grammar: fx.grammar ?? [], quiz: (fx.quiz ?? []).slice(0, 3),
           check: { ok: true, issues: (checked.issues ?? []).slice(0, 12) }, at: Date.now(), by: "daily" });
         return;

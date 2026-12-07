@@ -34,7 +34,7 @@ function findWeaknesses(max = 3) {
   const cards = [];
   // ① 문법: 항목마다 유형별로
   for (const [id, sk] of Object.entries(hist)) {
-    const it = App.byId[id]; if (!it || it.t !== 'g') continue;
+    const it = App.byId[id]; if (!it || it.t !== 'g' || !inScope(id)) continue;
     const accs = Object.fromEntries(Object.entries(sk).map(([k, v]) => [k, accOf(v)]));
     const weak = Object.entries(accs).filter(([, a]) => a.n >= WEAK_MIN && a.o / a.n < WEAK_ACC).sort((x, y) => x[1].o / x[1].n - y[1].o / y[1].n);
     if (!weak.length) continue;
@@ -52,7 +52,7 @@ function findWeaknesses(max = 3) {
   // ② 단어·한자: 유형별로 모아서 (읽기·표기·의미)
   for (const [skill, label] of [['read', '단어 읽기'], ['write', '한자 표기'], ['mean', '단어 뜻']]) {
     const rows = []; let o = 0, n = 0;
-    for (const [id, sk] of Object.entries(hist)) { const it = App.byId[id]; if (!it || it.t === 'g' || !sk[skill]) continue; const a = accOf(sk[skill]); o += a.o; n += a.n; const last = sk[skill][sk[skill].length - 1]; if (last && !last.ok) rows.push([id, a]); } // 마지막에 맞힌 단어는 이미 고친 거라 빼요
+    for (const [id, sk] of Object.entries(hist)) { const it = App.byId[id]; if (!it || it.t === 'g' || !sk[skill] || !inScope(id)) continue; const a = accOf(sk[skill]); o += a.o; n += a.n; const last = sk[skill][sk[skill].length - 1]; if (last && !last.ok) rows.push([id, a]); } // 마지막에 맞힌 단어는 이미 고친 거라 빼요
     if (n < 8 || o / n >= 0.7 || !rows.length) continue;
     const wrong = rows.sort((x, y) => (y[1].n - y[1].o) - (x[1].n - x[1].o)).map(r => r[0]);
     const other = skill === 'read' ? 'mean' : 'read';
@@ -70,7 +70,7 @@ function weakQuiz(c) {
   let qs = [];
   if (c.kind === 'g') {
     const set = new Set(c.ids.concat(c.skill === 'cmp' ? c.conf : []));
-    const pool = bankQuestions(q => q.area === 'g' && (q.items || []).some(id => set.has(id)));
+    const pool = bankQuestions(q => q.area === 'g' && (q.items || []).some(id => set.has(id)), { scope: true });
     const same = pool.filter(q => skillOf(q) === c.skill), rest = pool.filter(q => skillOf(q) !== c.skill);
     const sc = q => (q.seen ? 0 : 50) + Math.random() * 10; // 안 본 문장 먼저 (같은 문제 외우기 방지)
     qs = same.sort((a, b) => sc(b) - sc(a)).slice(0, 5).concat(rest.sort((a, b) => sc(b) - sc(a)).slice(0, Math.max(0, 5 - same.length)));

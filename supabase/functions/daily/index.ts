@@ -256,20 +256,27 @@ async function runFor(admin: Any, uid: string, state: Any, today: string, hm: st
     const st = (id: string) => prog[id]?.s ?? "n";
     // 다음 시험 → 목표 레벨
     const exams: Any[] = (state.exams?.length ? state.exams : [{ date: "2026-12-06", level: 5 }, { date: "2027-07-04", level: 2 }]).slice().sort((a: Any, b: Any) => a.date.localeCompare(b.date));
-    const level = +((exams.find((e) => e.date >= today) ?? exams[exams.length - 1])?.level ?? 5);
+    const tLevel = +((exams.find((e) => e.date >= today) ?? exams[exams.length - 1])?.level ?? 5);
+    // 출제 범위(설정 → 등급별 켜기·끄기): 끈 등급의 단어·문법은 문제의 핵심으로 고르지 않아요
+    const scope: Record<string, boolean> | null = state.scope ?? null;
+    const lvOn = (l: number) => !scope || !l || scope[l === 1 ? 2 : l] !== false;
+    const inScope = (id: string) => lvOn(+(byId.get(id)?.l ?? 0));
+    const onLvs = [5, 4, 3, 2].filter(lvOn);
+    const level = !scope || !onLvs.length || onLvs.includes(tLevel) ? tLevel : onLvs[0];
     // 출제 항목 고르기: 최근 수업 → 복습일 → 최근 오답 → 레벨 범위
     const lessons = pick("lessons/").map((r) => r.data).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const L = lessons[0] && lessons[0].date >= addDays(today, -14) ? lessons[0] : null;
     const ids = new Set<string>();
-    if (L) for (const id of shuffle([...(L.grammarIds ?? []), ...(L.vocabIds ?? [])].filter((id) => st(id) !== "m")).slice(0, 8)) ids.add(id);
-    const due = Object.entries(prog).filter(([id, p]: Any) => byId.has(id) && p.nx && p.nx <= today && p.s !== "n" && p.s !== "m").map(([id]) => id);
+    if (L) for (const id of shuffle([...(L.grammarIds ?? []), ...(L.vocabIds ?? [])].filter((id) => st(id) !== "m" && inScope(id))).slice(0, 8)) ids.add(id);
+    const due = Object.entries(prog).filter(([id, p]: Any) => byId.has(id) && inScope(id) && p.nx && p.nx <= today && p.s !== "n" && p.s !== "m").map(([id]) => id);
     for (const id of shuffle(due).slice(0, 5)) ids.add(id);
-    const wrong = Object.entries(prog).filter(([id, p]: Any) => byId.has(id) && p.s !== "m" && p.lw && p.lw >= addDays(today, -7)).map(([id]) => id);
+    const wrong = Object.entries(prog).filter(([id, p]: Any) => byId.has(id) && inScope(id) && p.s !== "m" && p.lw && p.lw >= addDays(today, -7)).map(([id]) => id);
     for (const id of shuffle(wrong).slice(0, 4)) ids.add(id);
-    const lv = [...grammar, ...vocab].filter((i) => (i.l || level) === level);
+    const lvSet = scope ? onLvs : [level];
+    const lv = [...grammar, ...vocab].filter((i) => lvSet.includes(i.l || level) && st(i.id) !== "m");
     for (const i of shuffle(lv.filter((i) => ["a", "l"].includes(st(i.id))))) { if (ids.size >= 15) break; ids.add(i.id); }
     for (const i of shuffle(lv.filter((i) => st(i.id) === "n")).slice(0, 3)) ids.add(i.id);
-    const idList = [...ids].filter((id) => byId.has(id));
+    const idList = [...ids].filter((id) => byId.has(id) && inScope(id));
     let itemsText = idList.map((id) => { const it = byId.get(id); return it.t === "g" ? `${id}: 문법 ${it.p} (${it.m})` : it.t === "k" ? `${id}: 한자 ${it.c} (${it.m})` : `${id}: 단어 ${it.w}[${it.r}] (${it.m})`; }).join("\n");
     // 최근 공부한 문법(문제로 풀었거나 카드를 펼쳐 본 것, 묶음 비교로 공부한 것) → 출제 대상에 먼저 넣고, 배운 문법 목록 맨 앞에
     const fromMs = Date.now() - 14 * 864e5, fromDay = addDays(today, -14);
@@ -281,7 +288,7 @@ async function runFor(admin: Any, uid: string, state: Any, today: string, hm: st
       const groups: Any = await (await fetch(new URL("data/groups.json", state.site).href)).json();
       for (const gg of groups.grammar ?? []) { const e = gsG["g:" + gg.title] ?? gsG[gg.id]; if (e?.last && e.last >= fromDay) for (const id of gg.ids ?? []) rec[id] = Math.max(rec[id] ?? 0, dayMs(e.last)); }
     } catch { /* 묶음 자료가 없어도 계속 */ }
-    const recentG = Object.entries(rec).filter(([id]) => byId.has(id)).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    const recentG = Object.entries(rec).filter(([id]) => byId.has(id) && inScope(id)).sort((a, b) => b[1] - a[1]).map(([id]) => id);
     for (const id of recentG.slice(0, 4)) if (!idList.includes(id)) idList.unshift(id);
     const _rebuild = () => idList.map((id) => { const it = byId.get(id); return it.t === "g" ? `${id}: 문법 ${it.p} (${it.m})` : it.t === "k" ? `${id}: 한자 ${it.c} (${it.m})` : `${id}: 단어 ${it.w}[${it.r}] (${it.m})`; }).join("\n");
     const learnedIds = [...recentG, ...grammar.filter((g) => ["a", "l", "m"].includes(st(g.id)) && !rec[g.id]).map((g) => g.id)].slice(0, 80);

@@ -108,7 +108,7 @@ function mergeProg(a, b) { // 여러 번 실행해도 결과가 같게 (큰 값�
   const o = Object.assign({}, a);
   if ((ST_RANK[b.s || 'n'] || 0) > (ST_RANK[o.s || 'n'] || 0)) o.s = b.s;
   for (const f of ['c', 'r', 'w', 'qa']) if ((b[f] || 0) > (o[f] || 0)) o[f] = b[f];
-  for (const f of ['d', 'lw']) if (b[f] && (!o[f] || b[f] > o[f])) o[f] = b[f];
+  for (const f of ['d', 'lw', 'mc']) if (b[f] && (!o[f] || b[f] > o[f])) o[f] = b[f];
   if (b.nx && (!o.nx || b.nx < o.nx)) o.nx = b.nx;
   if ((b.h || '').length > (o.h || '').length) o.h = b.h;
   return o;
@@ -361,11 +361,11 @@ function recordAnswer(ids, ok, area, qref, sub, skill) {
       if (p.d !== t) { p.c = (p.c || 0) + 1; p.d = t; }
       if (newSession) { p.cs = (p.cs || 0) + 1; p.ls = now; }
       if (p.s === 'm') {
-        // 확인 문제를 맞히면 다음 확인까지 간격을 늘려요
-        if (newSession && (!p.nx || p.nx <= t)) { p.ms = Math.min((p.ms || 0) + 1, M_INTERVALS.length - 1); p.nx = addDays(t, M_INTERVALS[p.ms]); }
+        // 익힘 확인을 맞히면 익힘 그대로, 확인한 날을 적어서 줄의 맨 뒤로 가요
+        p.mc = t;
       } else if (ids.length <= 2 || (p.cs || 0) >= 3) {
-        // 한 번 맞히면 바로 익힘 (여러 항목이 섞인 긴 문제는 예전처럼 3번). 1주 뒤 확인 문제에서 틀리면 학습 중으로 돌아가요
-        p.s = 'm'; p.ms = 0; p.md = t; p.nx = addDays(t, M_INTERVALS[0]);
+        // 한 번 맞히면 바로 익힘 (여러 항목이 섞인 긴 문제는 예전처럼 3번). 익힘은 평소엔 안 나오고, 낼 문제가 모자랄 때만 오래된 것부터 나와요
+        p.s = 'm'; p.ms = 0; p.md = t; p.mc = t; delete p.nx;
         (App.newlyMastered = App.newlyMastered || []).push(id);
       } else {
         // 학습 중: 맞힐수록 간격을 늘려요 (1일 → 2일 → 4일). 같은 시간대에 또 맞힌 건 간격을 줄이지 않아요
@@ -670,14 +670,45 @@ function migrateInstantMastery() {
     p.s = 'm'; p.ms = 0; p.md = App.today; p.nx = addDays(App.today, M_INTERVALS[0]); n++; markDirty('prog:' + ck);
   }
   App.state.instM = App.today; saveState(); flushSaves();
-  if (n) toast(`마지막에 맞힌 ${n}개를 익힘으로 올렸어요. 1주 뒤 확인 문제로 다시 볼게요.`);
+  if (n) toast(`마지막에 맞힌 ${n}개를 익힘으로 올렸어요.`);
   return n;
 }
 const onlyMastered = q => Array.isArray(q.items) && q.items.length > 0 && q.items.every(isMastered);
-function bankQuestions(filter = () => true) {
+function bankQuestions(filter = () => true, o = {}) {
   const out = [];
-  for (const b of App.banks) for (const q of b.qs || []) if (!q.bad && q.area !== 'l' && !onlyMastered(q) && filter(q, b)) out.push(Object.assign({ bank: b.id }, q));
+  for (const b of App.banks) for (const q of b.qs || []) if (!q.bad && q.area !== 'l' && !onlyMastered(q) && (!o.scope || qInScope(q, b)) && filter(q, b)) out.push(Object.assign({ bank: b.id }, q));
   return out;
+}
+/* ---------- 출제 범위 (설정 → 등급별 켜기·끄기) ----------
+   끈 등급은 '문제가 묻는 핵심'(정답이 되는 단어·문법)으로 안 나와요. 문장 속에 쓰이는 건 괜찮아요.
+   자동으로 고르는 곳(오늘의 세트·복습·약점·영역 집중·AI 문제)에만 적용하고, 직접 고른 학습(묶음·단원 테스트 등)은 그대로예요. */
+const SCOPE_LVS = [5, 4, 3, 2];
+const scopeMap = () => App.state?.scope || null;
+const lvOn = l => { const s = scopeMap(); if (!s || !l) return true; return s[l === 1 ? 2 : l] !== false; }; // N1 항목은 N2 설정을 따라요
+const inScope = id => lvOn(App.byId[canon(id)]?.l);
+const scopeLevels = () => SCOPE_LVS.filter(lvOn);
+/* 핵심 항목 중 하나라도 켜진 등급이면 내요. 항목 정보가 없는 문제는 문제 은행의 등급으로 */
+function qInScope(q, b) {
+  const items = (q.items || []).filter(id => App.byId[canon(id)]);
+  if (items.length) return items.some(inScope);
+  return lvOn(+(b?.level || q.level || 0));
+}
+/* 새로 배울 것·AI 문제를 고를 등급: 켜진 등급 중 가장 쉬운 것 (설정 전에는 시험 일정 기준) */
+function studyLevel() {
+  if (!scopeMap()) return typeof targetLevel === 'function' ? targetLevel() : 5;
+  const on = scopeLevels(); if (!on.length) return typeof targetLevel === 'function' ? targetLevel() : 5;
+  const t = typeof targetLevel === 'function' ? targetLevel() : 0;
+  return on.includes(t) ? t : on[0];
+}
+/* 익힘 확인용: 익힘 중 가장 오래전에 익혔거나 확인한 것부터 */
+function oldestMastered(n, filter = () => true, exclude = new Set()) {
+  const rows = [];
+  for (const chunk of Object.values(App.prog)) for (const [id, p] of Object.entries(chunk)) {
+    if (p.s !== 'm' || !App.byId[id] || App.alias[id] || exclude.has(id) || !inScope(id) || !filter(App.byId[id])) continue;
+    rows.push([id, p.mc || p.md || '']);
+  }
+  rows.sort((a, b) => String(a[1]).localeCompare(String(b[1])) || (Math.random() - .5));
+  return rows.slice(0, n).map(r => r[0]);
 }
 function markSeen(q, ok) {
   if (!q.bank) return;
@@ -1040,11 +1071,18 @@ function noteMode(q) {
   const m = { R: 'read', W: 'write', K: 'ko', M: 'mean' }[String(q.id).slice(-1)];
   const p = P(q.items[0]); if (m && p) p.qm = m;
 }
-function ruleQ(id, mode) {
-  if (isMastered(id) && !checkDue(id)) return null; // 익힘은 문제로 안 내요 (확인할 때가 된 것만)
-  const q = vocabQuestion(id, mode);
-  if (q && !q.choices && q._pool) return finishRule(q);
+function ruleQ(id, mode, o = {}) {
+  const m = isMastered(id);
+  if (m && !o.chk) return null; // 익힘은 평소엔 안 내요 (낼 문제가 모자라 익힘 확인으로 꺼낸 것만)
+  let q = vocabQuestion(id, mode);
+  if (q && !q.choices && q._pool) q = finishRule(q);
+  if (q && m) { const p = P(id) || {}; q.mchk = p.mc || p.md || App.today; }
   return q;
+}
+/* 익힘 확인 칩 문구: "3주 전에 익힘" */
+function mchkLabel(d) {
+  const n = daysBetween(d, App.today);
+  return n < 1 ? '오늘 익힘' : n < 7 ? `${n}일 전에 익힘` : n < 60 ? `${Math.floor(n / 7)}주 전에 익힘` : `${Math.floor(n / 30)}달 전에 익힘`;
 }
 
 /* ---------- TTS ---------- */

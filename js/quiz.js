@@ -179,7 +179,7 @@ function runQuiz(root, qs, opts = {}) {
       const fg = h('button', { class: 'fg' + (furiOn() ? ' on' : ''), title: '한자 위 히라가나 켜기/끄기', onclick: () => { App.state.furigana = !furiOn(); saveState(); layout.classList.toggle('no-furi', !furiOn()); fg.classList.toggle('on', furiOn()); fg.textContent = furiOn() ? 'ふりがな 켜짐' : 'ふりがな 꺼짐'; } }, furiOn() ? 'ふりがな 켜짐' : 'ふりがな 꺼짐');
       head.append(fg);
     }
-    const chips = h('div', { class: 'qchips' }, h('span', { class: 'chip ' + (q.area === 'l' ? 'c-red' : q.area === 'g' ? 'c-blue' : q.area === 'r' ? 'c-amber' : 'c-green') }, AREA[q.area] || ''), q.sub ? h('span', { class: 'chip c-gray', lang: 'ja' }, q.sub) : null, q.retry ? h('span', { class: 'chip c-amber' }, '↻ 다시') : null);
+    const chips = h('div', { class: 'qchips' }, h('span', { class: 'chip ' + (q.area === 'l' ? 'c-red' : q.area === 'g' ? 'c-blue' : q.area === 'r' ? 'c-amber' : 'c-green') }, AREA[q.area] || ''), q.sub ? h('span', { class: 'chip c-gray', lang: 'ja' }, q.sub) : null, q.retry ? h('span', { class: 'chip c-amber' }, '↻ 다시') : null, q.mchk && !q.retry ? h('span', { class: 'chip c-blue' }, '익힘 확인 · ' + mchkLabel(q.mchk)) : null);
     box.append(head, chips);
     const auto = !q.rule; // 단어 퀴즈(읽기·표기)는 후리가나가 정답을 알려 주므로 제외
     const autoChoices = auto && !/漢字読み|表記|読み方|漢字/.test(q.sub || '');
@@ -225,8 +225,9 @@ function runQuiz(root, qs, opts = {}) {
       foot.innerHTML = '';
       const fb = h('div', { class: 'fb ' + (ok ? 'ok' : 'no') }, h('b', {}, ok ? '정답이에요.' : '아쉬워요. 정답은 ' + (q.ans + 1) + '번.'), q.retry ? h('div', { class: 'muted sm' }, '다시 풀기예요. 정답률·진도에는 처음 답만 들어가요.') : null, !q.retry && !ok && opts.requeue !== false ? h('div', { class: 'muted sm' }, '이 문제는 시험 끝에 한 번 더 나와요.') : null, h('div', { lang: 'ja' }, q.expl || ''), meaningBox(q, !ok));
       foot.append(fb);
-      if (q._nm?.length) fb.append(h('div', { class: 'mst up' }, `익힘으로 올랐어요 · ${q._nm.map(id => itemLabel(App.byId[id])).join(', ')} · 1주 뒤 확인 문제로 다시 봐요`));
-      if (q._dm?.length) fb.append(h('div', { class: 'mst down' }, `익힘 확인에서 틀려서 학습 중으로 돌아갔어요 · ${q._dm.map(id => itemLabel(App.byId[id])).join(', ')}`));
+      if (q._nm?.length) fb.append(h('div', { class: 'mst up' }, `익힘으로 올랐어요 · ${q._nm.map(id => itemLabel(App.byId[id])).join(', ')} · 평소엔 안 나와요`));
+      if (ok && q.mchk && !q.retry && !q._dm?.length) fb.append(h('div', { class: 'mst up' }, '익힘 그대로예요. 한동안 다시 안 나와요.'));
+      if (q._dm?.length) fb.append(h('div', { class: 'mst down' }, `학습 중으로 돌아갔어요 · 내일 복습에 나와요 · ${q._dm.map(id => itemLabel(App.byId[id])).join(', ')}`));
       const sk = typeof strokeBox === 'function' ? kanjiOfQuestion(q) : [];
       if (sk.length) fb.append(h('div', { class: 'stk-qbtns' }, sk.map(k => h('button', { class: 'btn ghost sm', onclick: () => showStrokes(k) }, `✍️ ${k.c} 획순`))));
       if (q.area === 'l' && q.script) foot.append(scriptBox(q));

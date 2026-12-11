@@ -40,10 +40,36 @@ async function openGmap(catId, mode) {
 function gmapView(host, catId, mode) {
   const o = { body: host };
   let cur = GMAP.cats.find(c => c.id === catId) || todayCat() || GMAP.cats[0];
-  const tiles = h('div', { class: 'gm-grid' }), panel = h('div', { class: 'gm-panel' });
-  o.body.append(tiles, panel);
+  const pf = studyPrefs.map = studyPrefs.map || {};
+  let view = pf.view || 'mm'; // mm: 마인드맵 · list: 묶음 목록(예전 방식)
+  const bar = h('div'), tiles = h('div', { class: 'gm-grid' }), panel = h('div', { class: 'gm-panel' });
+  o.body.append(bar, tiles, panel);
+  const redraw = () => { drawTiles(); drawPanel(); };
+  function drawBar() {
+    bar.innerHTML = '';
+    bar.append(mmViewBar(view, [['mm', '마인드맵'], ['list', '묶음 목록']], k => { view = pf.view = k; savePrefs(); drawBar(); drawTiles(); }, view === 'mm' ? 'weak' : false));
+  }
+  // 마인드맵: 가운데 '문법 지도' → 쓰임새 묶음 → (고른 묶음의) 문법. 폰은 접고 펴는 목록
+  function mapTree() {
+    const phone = mmPhone(); let total = 0;
+    const leaf = id => { const g = App.byId[id]; if (!g) return null; const st = status(id); return { t: g.p, sub: String(g.m || '').split(/[,·(;]/)[0].trim(), lang: 'ja', cls: (typeof isWeak === 'function' && isWeak(id) ? 'weak' : 'st-' + (st === 'a' ? 'l' : st)), title: g.m, on: () => itemDetail(g, redraw) }; };
+    const kids = GMAP.cats.map(c => {
+      const st = catStats(c), open = c === cur; total += st.n;
+      return { cls: open ? 'on' : '', html: `${mmEsc(c.name)} ${mmBar(st.m, st.l, st.n - st.m - st.l)} <small>${st.m}/${st.n}</small>` + (open ? '' : ` <span class="mm-more">+${st.n}</span>`),
+        mt: c.name, msub: `익힘 ${st.m}/${st.n}`, open: phone && open,
+        on: () => { cur = c; redraw(); }, onOpen: () => { if (cur !== c) { cur = c; drawPanel(); } },
+        kids: open || phone ? c.ids.map(leaf).filter(Boolean) : [] };
+    });
+    return { t: '문법 지도', sub: `쓰임새 묶음 ${GMAP.cats.length}개 · 문법 ${total}개`, kids };
+  }
   function drawTiles() {
     tiles.innerHTML = '';
+    if (view === 'mm') {
+      tiles.className = 'gm-mm';
+      tiles.append(mindView(mapTree()), h('div', { class: 'mm-note' }, mmPhone() ? '묶음을 펼치면 문법이 보이고, 아래에 그 묶음의 비교표·대화가 나와요. 문법을 누르면 설명이 열려요.' : '묶음을 누르면 가지가 펼쳐지고, 아래에 그 묶음의 비교표·예문 대화가 나와요. 문법을 누르면 설명이 열려요.'));
+      return;
+    }
+    tiles.className = 'gm-grid';
     for (const c of GMAP.cats) {
       const st = catStats(c);
       tiles.append(h('button', { class: 'gm-t' + (c === cur ? ' on' : ''), onclick: () => { cur = c; drawTiles(); drawPanel(); panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
@@ -69,7 +95,7 @@ function gmapView(host, catId, mode) {
       dlgBox);
     if (show === 'dlg') drawDlgs(c, dlgBox);
   }
-  drawTiles(); drawPanel(mode);
+  drawBar(); drawTiles(); drawPanel(mode);
   if (mode === 'dlg') setTimeout(() => panel.querySelector('.gm-dlgs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
 }
 

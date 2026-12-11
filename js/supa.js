@@ -91,7 +91,10 @@ function makeSample(sb) {
     if (!opts.images) return undefined;
     const list = Array.from(opts.images.length != null ? opts.images : [opts.images]).slice(0, 6);
     const out = [];
-    for (const f of list) { const b = await shrinkImage(f, 1400, 0.8); out.push({ mime: 'image/jpeg', data: await blobToB64(b) }); }
+    for (const f of list) {
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')) { out.push({ mime: 'application/pdf', data: await blobToB64(f) }); continue; } // PDF는 그대로 보내요 (AI가 쪽마다 읽어요)
+      const b = await shrinkImage(f, 1400, 0.8); out.push({ mime: 'image/jpeg', data: await blobToB64(b) });
+    }
     return out;
   }
   const abortP = signal => new Promise((_, rej) => signal?.addEventListener('abort', () => rej({ code: 'cancelled' })));

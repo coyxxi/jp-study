@@ -323,11 +323,18 @@ function renderRecord(v, sub = 'lesson') {
   const lessonNo = h('input', { type: 'number', min: 1, max: 60, value: curNo ? curNo + 1 : 1 });
   const dateIn = h('input', { type: 'date', value: App.today });
   const files = []; const thumbs = h('div', { class: 'photos' });
-  const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { for (const f of fileIn.files) if (files.length < 6) files.push(f); fileIn.value = ''; drawThumbs(); } });
+  const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+  const fileIn = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, hidden: true, onchange: () => {
+    for (const f of fileIn.files) { if (files.length >= 6) break; if (isPdf(f) && f.size > 7 * 1024 * 1024) { toast(`${f.name}은 너무 커요. PDF는 7MB까지 넣을 수 있어요.`); continue; } files.push(f); }
+    fileIn.value = ''; drawThumbs(); } });
   function drawThumbs() {
     thumbs.innerHTML = '';
-    files.forEach((f, i) => { const u = URL.createObjectURL(f); thumbs.append(h('div', { class: 'ph', style: `background-image:url(${u})` }, h('button', { class: 'phx', onclick: () => { files.splice(i, 1); drawThumbs(); } }, '✕'), h('b', {}, `사진 ${i + 1}`))); });
-    if (files.length < 6) thumbs.append(h('button', { class: 'add', onclick: () => fileIn.click() }, '＋', h('br'), '사진 추가'));
+    files.forEach((f, i) => {
+      const x = h('button', { class: 'phx', onclick: () => { files.splice(i, 1); drawThumbs(); } }, '✕');
+      if (isPdf(f)) thumbs.append(h('div', { class: 'ph pdf' }, x, h('span', { class: 'pdfic' }, 'PDF'), h('b', {}, f.name.length > 16 ? f.name.slice(0, 15) + '…' : f.name)));
+      else { const u = URL.createObjectURL(f); thumbs.append(h('div', { class: 'ph', style: `background-image:url(${u})` }, x, h('b', {}, `사진 ${i + 1}`))); }
+    });
+    if (files.length < 6) thumbs.append(h('button', { class: 'add', onclick: () => fileIn.click() }, '＋', h('br'), '사진·PDF 추가'));
   }
   drawThumbs();
   const memo = h('textarea', { rows: 4, placeholder: '예) 하권 3과, 〜たことがある 응용 3개. 선생님이 富士山 예문 중요하다고 함' });
@@ -336,7 +343,7 @@ function renderRecord(v, sub = 'lesson') {
   cols.append(h('section', { class: 'card' },
     h('div', { class: 'label' }, '단원'), h('div', { class: 'row tight' }, bookSel, lessonNo, h('span', { class: 'muted' }, '과')),
     h('div', { class: 'label' }, '수업 날짜'), dateIn,
-    h('div', { class: 'label' }, '사진 (교재 · 프린트)'), thumbs, fileIn,
+    h('div', { class: 'label' }, '사진·PDF (교재 · 프린트)'), thumbs, fileIn,
     h('div', { class: 'label' }, '메모 (선택)'), memo, h('div', { style: 'height:14px' }), App.sample ? runBtn : aiMissing(), statusBox));
   const mid = h('section', { class: 'card' }, h('h2', {}, '추출 결과 확인', h('span', {}, '체크된 항목만 반영돼요')), h('div', { class: 'empty' }, '왼쪽에 사진이나 메모를 넣고', h('br'), '"AI로 정리하기"를 눌러 주세요.'));
   const right = h('section', {}, h('div', { class: 'paper empty-paper' }, h('div', { class: 'muted' }, '정리가 끝나면 여기에 한 장 수업 노트가 만들어져요.')));
@@ -366,9 +373,9 @@ function renderRecord(v, sub = 'lesson') {
       // 사진은 먼저 저장해 둬요. 새로고침해도 반영할 때 그대로 쓸 수 있어요.
       setStatusBox('사진 올리는 중', '수업 사진을 저장하고 있어요.');
       const photos = [];
-      if (App.assets && files.length) for (const f of files) { try { photos.push((await App.assets.upload(f)).id); } catch { } }
+      if (App.assets && files.length) for (const f of files.filter(f => !isPdf(f))) { try { photos.push((await App.assets.upload(f)).id); } catch { } }
       const meta = { unit, date: dateIn.value || App.today, memo: memo.value.trim(), photos, at: Date.now() };
-      const prompt = lessonPrompt(unit, files.length, meta.memo);
+      const prompt = lessonPrompt(unit, files.length, meta.memo, files.filter(isPdf).length);
       const opts = { images: files.length ? files : undefined, modelTier: 'vision', kind: 'lesson', signal: ctl.signal };
       let out = null;
       for (let attempt = 0; attempt < 3 && !out; attempt++) {
@@ -393,7 +400,7 @@ function renderRecord(v, sub = 'lesson') {
     if (App.tab !== 'record') toast('수업 정리가 끝났어요. 기록 탭에서 확인하고 반영해 주세요.');
     if (!statusBox.isConnected) return;
     setStatusBox('AI 정리 완료', `문법 ${(out.grammar || []).length} · 단어 ${(out.vocab || []).length} · 예문 ${(out.examples || []).length} 추출 · 오른쪽에서 확인하고 반영해 주세요`);
-    showExtract(out, meta.unit, meta);
+    showExtract(out, meta.unit, { ...meta, fresh: true });
   }
   // 새로고침·다른 기기에서 열었을 때: 맡겨 둔 정리를 이어받기
   const pend = App.state.pendingLesson;
@@ -415,8 +422,9 @@ function renderRecord(v, sub = 'lesson') {
     const vRows = V.map(x => { const m = matchVocab(x.w, x.r); return { x, match: m, on: !x.unsure }; });
     const unsureN = vRows.filter(r => !r.on).length;
     mid.innerHTML = '';
-    mid.append(h('h2', {}, '추출 결과 확인', h('span', {}, '체크된 항목만 반영돼요')));
-    const ck = row => { const b = h('input', { type: 'checkbox', checked: row.on, onchange: () => row.on = b.checked }); return b; };
+    mid.append(h('h2', {}, '추출 결과 확인', h('span', {}, '체크된 항목만 반영돼요')),
+      h('button', { class: 'btn ghost full', style: 'margin-bottom:10px', onclick: () => openMap() }, '마인드맵으로 보기'));
+    const ck = row => { const b = h('input', { type: 'checkbox', checked: row.on, onchange: () => row.on = b.checked }); row._ck = b; return b; };
     const tag = (m, unsure) => unsure ? h('span', { class: 'chip c-red' }, '확인 필요') : m ? h('span', { class: 'chip c-blue' }, '마스터 연결') : h('span', { class: 'chip c-amber' }, '새 항목');
     mid.append(h('h3', { class: 'mini' }, '문법'));
     const gram = h('div', { class: 'gram' });
@@ -440,6 +448,40 @@ function renderRecord(v, sub = 'lesson') {
     const applyBtn = h('button', { class: 'btn', onclick: () => apply() }, '확인하고 반영');
     mid.append(h('div', { class: 'bottom' }, h('p', {}, '반영하면 항목들이 "학원에서 배움"으로 바뀌고, 이 범위의 문제가 자동으로 만들어져요.'), applyBtn));
     right.innerHTML = ''; right.append(noteView(out.note || {}, meta.date || App.today, unit));
+    /* 정리 결과를 마인드맵으로: 칸을 누르면 넣기/빼기, 점선은 확인이 필요한 곳 (확인 전엔 빠져 있어요) */
+    function mapTree() {
+      const short = m => String(m || '').split(/[,;·]/)[0].trim();
+      const tog = r => () => { r.on = !r.on; if (r._ck) r._ck.checked = r.on; drawMap(); };
+      const off = r => r.on ? '' : ' off';
+      const vNew = vRows.filter(r => !r.match && !r.x.unsure), vOld = vRows.filter(r => r.match && !r.x.unsure), vChk = vRows.filter(r => r.x.unsure);
+      const vLeaf = (r, cls, sub) => ({ t: r.x.w, sub, lang: 'ja', cls: cls + off(r), title: r.on ? '누르면 빼요' : '누르면 넣어요', on: tog(r) });
+      const gLeaf = (r, p, m, app) => { const st = r.match ? status(r.match.id) : 'n'; const cat = r.match && typeof GMAP !== 'undefined' && GMAP ? (GMAP.cats || []).find(c => c.ids.includes(r.match.id)) : null;
+        return { t: p, sub: app ? '응용 · ' + short(m) : (cat ? cat.name + ' 묶음' : r.match ? short(m) : '새 문법 · ' + short(m)), lang: 'ja', cls: 'st-' + (st === 'a' ? 'l' : st) + off(r), on: tog(r) }; };
+      const grams = gRows.flatMap(r => [gLeaf(r, r.g.p, r.g.m), ...r.apps.map(a => gLeaf(a, a.a.p, a.a.m, true))]);
+      return { t: unit, sub: `문법 ${grams.length} · 단어 ${vRows.length} · 예문 ${E.length}`, kids: [
+        { t: '새 단어', mt: '새 단어', msub: `${vNew.length}개 · 단어장에 추가`, open: true, kids: vNew.map(r => vLeaf(r, 'st-n', `${r.x.r || ''} · ${short(r.x.m)}`)) },
+        { t: '이미 있는 단어', mt: '이미 있는 단어', msub: `${vOld.length}개`, kids: vOld.map(r => { const s = status(r.match.id); return vLeaf(r, 'st-' + (s === 'a' ? 'l' : s), STATUS[s === 'a' ? 'l' : s] || ''); }) },
+        { t: '문법', mt: '문법', msub: `${grams.length}개 · 지식 지도와 연결`, open: true, kids: grams },
+        { t: '예문', mt: '예문', msub: `${E.length}개 · 순간 작문에 추가`, kids: E.slice(0, 4).map(e => ({ t: e.j, lang: 'ja', cls: 'txt', title: e.k })).concat(E.length > 4 ? [{ t: `… ${E.length - 4}개 더` }] : []) },
+        { t: '확인 필요', mt: '확인 필요', msub: `${vChk.length}개`, open: vChk.length > 0, kids: vChk.length ? vChk.map(r => vLeaf(r, 'chk', `${r.x.r || ''} · ${r.x.why || '읽기·표기 확인 필요'}`)) : [{ t: '없어요' }] },
+      ].filter(k => k.kids.length) };
+    }
+    let mapO = null, mapBody = null;
+    function drawMap() {
+      if (!mapBody) return;
+      mapBody.innerHTML = '';
+      const nOn = gRows.filter(r => r.on).length + gRows.reduce((a, r) => a + r.apps.filter(x => x.on).length, 0) + vRows.filter(r => r.on).length;
+      mapBody.append(mindView(mapTree()),
+        h('div', { class: 'mm-note' }, '칸을 누르면 넣기·빼기가 바뀌어요(흐린 칸은 빠져요). 점선 칸은 AI가 확실하지 않은 곳이라 확인 전에는 빠져 있어요. 읽기·뜻을 고치려면 "표로 고치기"를 눌러요.'),
+        h('div', { class: 'row end gap', style: 'margin-top:12px' },
+          h('button', { class: 'btn ghost', onclick: () => { mapO.close(); mapO = mapBody = null; mid.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, '표로 고치기'),
+          h('button', { class: 'btn', onclick: () => { mapO.close(); mapO = mapBody = null; apply(); } }, `확인하고 반영 (${nOn}개)`)));
+    }
+    function openMap() {
+      mapO = overlay('수업 자료 정리 · 마인드맵'); mapO.body.closest('.ovin')?.classList.add('wide');
+      mapBody = h('div'); mapO.body.append(mapBody); drawMap();
+    }
+    if (meta.fresh) openMap();
     async function apply() {
       const done = busy(applyBtn, '반영 중…');
       try {
@@ -453,7 +495,7 @@ function renderRecord(v, sub = 'lesson') {
         uniq.forEach(id => setStatus(id, 'a'));
         if (App.custom._dirty) { delete App.custom._dirty; await saveCustom(); }
         let photos = meta.photos || [];
-        if (!meta.photos && App.assets && files.length) { for (const f of files) { try { const a = await App.assets.upload(f); photos.push(a.id); } catch { } } }
+        if (!meta.photos && App.assets && files.length) { for (const f of files.filter(f => !isPdf(f))) { try { const a = await App.assets.upload(f); photos.push(a.id); } catch { } } }
         const id = uid('L');
         const L = { date: meta.date || dateIn.value || App.today, unit, memo: meta.memo ?? memo.value.trim(), photos, note: out.note || {}, grammarIds: [...new Set(gIds)], vocabIds: [...new Set(vIds)], exCount: E.length, examples: E.slice(0, 25) };
         await writeDoc('lessons/' + id, L);
@@ -470,9 +512,9 @@ function renderRecord(v, sub = 'lesson') {
     }
   }
 }
-function lessonPrompt(unit, nPhotos, memoText) {
+function lessonPrompt(unit, nPhotos, memoText, nPdf = 0) {
   return `일본어 학원 수업 자료(교재 "${unit}", 선생님 프린트)를 정리해 주세요. 학습자는 한국인이고 JLPT N5→N2를 준비 중입니다.
-${nPhotos ? `첨부 사진 ${nPhotos}장은 교재/프린트 페이지입니다. 사진에 실제로 보이는 내용만 추출하세요.` : ''}
+${nPhotos ? `첨부 자료 ${nPhotos}개(${nPdf ? `PDF ${nPdf}개, ` : ''}사진 ${nPhotos - nPdf}장)는 교재/프린트 페이지입니다. 자료에 실제로 보이는 내용만 추출하세요. 글씨가 흐리거나 잘린 곳은 짐작하지 말고 unsure로 표시하세요.` : ''}
 학습자 메모: ${memoText || '(없음)'}
 
 이 JSON 하나만 답하세요:

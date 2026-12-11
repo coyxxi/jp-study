@@ -508,6 +508,43 @@ h1,h2,h3{letter-spacing:-.3px}
 .side [data-tip]:hover::after,.side [data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;left:52px;top:50%;transform:translateY(-50%);background:var(--ink);color:var(--bg);font:600 12.5px/1.35 inherit;font-family:inherit;white-space:nowrap;padding:6px 10px;border-radius:7px;pointer-events:none;z-index:5}
 @media(min-width:761px){main{padding-left:96px}}
 @media(max-width:760px){.side{display:none!important}}
+/* 마인드맵 (지식 지도 · 공부일지 메모 · 자료 정리) */
+.mm{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.mm-in{position:relative}
+.mm svg{position:absolute;left:0;top:0;pointer-events:none}.mm svg path{fill:none;stroke:var(--b2);stroke-width:1.6}
+.mm-n{position:absolute;white-space:nowrap;font-size:13px;border-radius:8px;padding:6px 10px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;gap:6px;line-height:1.3;text-align:left}
+.mm-n small,.mt-lf small{color:var(--muted);font-size:11.5px;font-weight:500}
+.mm-n.click{cursor:pointer}.mm-n.click:hover{border-color:var(--nv)}
+.mm-n.root{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:700;font-size:15px;padding:10px 16px;flex-direction:column;align-items:flex-start;gap:2px}.mm-n.root small{color:#dbe4f3}
+.mm-n.d1{font-weight:700;background:var(--t1);border-color:var(--b1)}
+.mm-n.on{background:var(--card);border:1.5px solid var(--nv)}
+.mm-pb{width:44px;height:5px;border-radius:3px;background:var(--line2);display:inline-flex;overflow:hidden;flex:none}.mm-pb i{display:block;height:100%}.mm-pb i.m{background:var(--nv)}.mm-pb i.l{background:var(--b1)}
+.mm-n.st-m,.mt-lf.st-m{background:var(--nv);border-color:var(--nv);color:#fff}.mm-n.st-m small,.mt-lf.st-m small{color:#dbe4f3}
+.mm-n.st-l,.mt-lf.st-l{background:var(--t3);border-color:var(--b1)}
+.mm-n.weak,.mt-lf.weak{border:1.5px solid var(--red);color:var(--red);background:var(--red2)}
+.mm-n.chk,.mt-lf.chk{border-style:dashed}
+.mm-n.off,.mt-lf.off{opacity:.45;text-decoration:line-through}
+.mm-more{font-size:11px;color:var(--nv);font-weight:700}
+.mm-go{font-size:11px;font-weight:700;color:#fff;background:var(--btn);border-radius:5px;padding:2px 7px;cursor:pointer;white-space:nowrap}
+.mm-n[lang=ja],.mt-lf[lang=ja]{font-size:14px}
+.mm-bar{display:flex;align-items:center;gap:8px 12px;margin-bottom:10px;flex-wrap:wrap}.mm-bar .sp{flex:1}
+.mm-seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.mm-seg button{padding:6px 12px;font-size:13px;font-weight:600;color:var(--muted);background:var(--card)}.mm-seg button.on{background:var(--btn);color:#fff}
+.mm-leg{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted);align-items:center}.mm-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
+.mm-leg .lg-m{background:var(--nv);border-color:var(--nv)}.mm-leg .lg-l{background:var(--t3);border-color:var(--b1)}.mm-leg .lg-n{background:var(--card)}.mm-leg .lg-w{background:var(--red2);border-color:var(--red)}
+.mm-note{font-size:12.5px;color:var(--muted);background:var(--soft);border-radius:8px;padding:8px 10px;margin-top:10px}
+.mt{display:grid;font-size:14px}
+.mt-root{background:var(--btn);color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;margin-bottom:6px;text-align:left}.mt-root small{display:block;font-weight:500;color:#dbe4f3;font-size:12px}
+.mt-br{border-top:1px solid var(--line2)}.mt-br:first-of-type{border-top:0}
+.mt-br summary{list-style:none;display:flex;align-items:center;gap:8px;padding:11px 2px;font-weight:700;cursor:pointer}.mt-br summary::-webkit-details-marker{display:none}
+.mt-br summary::before{content:'›';color:var(--muted);transition:transform .15s;width:10px;flex:none}.mt-br[open]>summary::before{transform:rotate(90deg)}
+.mt-br summary small{margin-left:auto;color:var(--muted);font-weight:500;font-size:12px}
+.mt-kids{margin:0 0 10px 6px;padding-left:14px;border-left:1.5px solid var(--b2);display:grid;gap:6px}
+.mt-lf{display:flex;align-items:center;gap:8px;border-radius:8px;padding:8px 10px;border:1px solid var(--line);font-size:13.5px;background:var(--card);color:var(--ink);text-align:left;width:100%}
+.mt-lf small{margin-left:auto;text-align:right}
+.mt-lf .mm-go{margin-left:auto}
+.mm-n.txt{white-space:normal;max-width:300px}.gm-mm{margin:4px 0 16px}.jai .mm-bar{margin-top:4px}
+.ph.pdf{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--t1)}.ph.pdf .pdfic{font-weight:800;color:var(--nv);border:1.5px solid var(--nv);border-radius:6px;padding:4px 8px;font-size:13px}.ph.pdf b{position:static;font-size:11.5px;color:var(--muted);font-weight:600;padding:0 6px;text-align:center;word-break:break-all}
+.mm-n.chk.off,.mt-lf.chk.off{text-decoration:none;opacity:.7}
 </style>
 </head>
 <body>
@@ -546,6 +583,7 @@ h1,h2,h3{letter-spacing:-.3px}
 <script src="js/views.js"></script>
 <script src="js/study.js"></script>
 <script src="js/groups.js"></script>
+<script src="js/mindmap.js"></script>
 <script src="js/gmap.js"></script>
 <script src="js/journal.js"></script>
 <script src="js/home.js"></script>

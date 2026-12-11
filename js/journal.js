@@ -97,6 +97,26 @@ async function autoWeekMemo() {
 }
 
 /* ---------- 화면 ---------- */
+/* 주간 메모 → 마인드맵: 숫자·항목은 기록에서, 문장은 AI 메모에서 */
+function memoTree(d) {
+  const days = daysFrom(d.ws, 7).filter(x => x <= (d.until || App.today));
+  const st = rangeStats(days), prev = rangeStats(daysFrom(addDays(d.ws, -7), 7));
+  const pct = (o, n) => n ? Math.round(o / n * 100) : 0;
+  const itemLeaf = (id, cls) => { const it = App.byId[id]; if (!it) return null; return { t: itemLabel(it), sub: it.t === 'v' ? it.r : String(it.m || '').split(/[,·(;]/)[0].trim(), lang: 'ja', cls, title: it.m, on: () => it.t === 'k' ? kanjiDetail(it) : itemDetail(it) }; };
+  const area = Object.entries(AREA_UI).filter(([a]) => st.area[a]?.[1]).map(([a, name]) => { const [o, n] = st.area[a], p = pct(o, n); return { html: `${mmEsc(name)} ${mmBar(o, 0, n - o)} <small>${p}% · ${n}문항</small>`, cls: n >= 5 && p < 60 ? 'weak' : '' }; });
+  const mast = [...new Set(Object.values(st.byDay).flatMap(x => x.mast))];
+  const lessons = Object.values(st.byDay).flatMap(x => x.lessons);
+  const imp = (d.improve || []).map(x => ({ cls: 'txt', html: `<b>${mmEsc(x.tag)}</b>&nbsp;${mmEsc(x.text)}` + (x.ids.length ? ' <span class="mm-go" data-act="quiz">문제 풀기</span>' : ''), act: () => quizForIds(x.ids, x.text),
+    kids: x.ids.slice(0, 5).map(id => itemLeaf(id, status(id) === 'm' ? 'st-m' : 'weak')).filter(Boolean) }));
+  const wk = area.find(a => a.cls === 'weak');
+  return { t: `${md(d.ws)} ~ ${md(d.until || addDays(d.ws, 6))} 학습 메모`, sub: `${st.n}문항 · 정답률 ${pct(st.o, st.n)}%` + (prev.n ? ` (지난주 ${pct(prev.o, prev.n)}%)` : ''), kids: [
+    { t: '이번 주', mt: '이번 주 요약', msub: `${d.summary.length}줄`, open: true, kids: d.summary.map(s => ({ t: s, cls: 'txt' })) },
+    { t: '영역별', mt: '영역별 정답률', msub: wk ? '약한 영역 있음' : `${area.length}개 영역`, kids: area },
+    { t: '새로 익힘', mt: '새로 익힘', msub: `${mast.length}개`, kids: mast.length ? mast.slice(0, 6).map(id => itemLeaf(id, 'st-m')).filter(Boolean).concat(mast.length > 6 ? [{ t: `… ${mast.length - 6}개 더` }] : []) : [{ t: '이 주에는 없어요' }] },
+    { t: '개선할 점', mt: '개선할 점', msub: `${imp.length}개`, open: true, kids: imp.length ? imp : [{ t: '틀린 기록이 적어서 없어요' }] },
+    { t: '학원·모임', mt: '학원·회화 모임', msub: `${lessons.length}번`, kids: lessons.length ? lessons.slice(0, 4).map(l => ({ t: `${l.kind} · ${l.t}`, cls: 'txt', on: l.L && typeof showLesson === 'function' ? () => showLesson(l.L) : null })) : [{ t: '기록 없음' }] },
+  ] };
+}
 function memoCard(ws, label, allowMake) {
   const box = h('section', { class: 'card jcard jai' }, h('div', { class: 'muted sm' }, '메모 불러오는 중…'));
   const draw = d => {
@@ -106,9 +126,14 @@ function memoCard(ws, label, allowMake) {
     if (!d) box.append(h('p', { class: 'muted' }, allowMake ? '이번 주 메모는 다음 주 월요일에 자동으로 만들어져요. 지금까지 기록으로 미리 볼 수도 있어요.' : '이 주의 메모가 아직 없어요.'));
     else if (d.hold) box.append(h('p', { class: 'muted' }, `이 기간에 푼 문제가 ${d.n}개뿐이라 메모를 쓰지 않았어요 (평가 보류). 15문항 이상 쌓이면 정리할 수 있어요.`));
     else {
-      box.append(h('ul', { class: 'jsum' }, d.summary.map(s => h('li', {}, s))));
-      if (d.improve?.length) box.append(h('div', { class: 'jlab' }, '개선할 점'), h('div', { class: 'jimp' }, d.improve.map(x => h('div', {}, h('b', {}, x.tag), h('span', {}, x.text),
-        x.ids.length ? h('button', { class: 'btn sm', onclick: () => quizForIds(x.ids, x.text) }, `문제 풀기`) : null))));
+      const view = studyPrefs.memoView || 'mm';
+      box.append(mmViewBar(view, [['mm', '마인드맵'], ['text', '글로 보기']], k => { studyPrefs.memoView = k; savePrefs(); draw(d); }, view === 'mm' ? 'weak' : false));
+      if (view === 'mm') box.append(mindView(memoTree(d)), h('div', { class: 'mm-note' }, '숫자·항목은 이 사이트 풀이 기록에서 바로 가져오고, AI는 요약 문장과 개선할 점만 써요. 빨간 칸을 누르면 설명을, "문제 풀기"를 누르면 그 항목만 다시 풀어요.'));
+      else {
+        box.append(h('ul', { class: 'jsum' }, d.summary.map(s => h('li', {}, s))));
+        if (d.improve?.length) box.append(h('div', { class: 'jlab' }, '개선할 점'), h('div', { class: 'jimp' }, d.improve.map(x => h('div', {}, h('b', {}, x.tag), h('span', {}, x.text),
+          x.ids.length ? h('button', { class: 'btn sm', onclick: () => quizForIds(x.ids, x.text) }, `문제 풀기`) : null))));
+      }
     }
     box.append(h('div', { class: 'jnote' }, h('span', {}, 'AI가 이 사이트의 풀이 기록(푼 문제·틀린 문제·익힘 변화·수업 기록)만 보고 쓴 메모예요.'),
       App.sample ? h('button', { class: 'btn ghost sm', onclick: async e => { const done = busy(e.currentTarget, '정리하는 중…'); try { draw(await makeWeekMemo(ws)); } catch (err) { toast(aiErrorText(err), 'err'); done(); } } }, d ? '다시 만들기' : '지금 만들기') : null));

@@ -9,8 +9,8 @@ const NAV_ICON = {
   stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>',
 };
 const TABS = [['today', NAV_ICON.today, '홈'], ['map', NAV_ICON.map, '지식 지도'], ['note', NAV_ICON.note, '내 노트'], ['learn', NAV_ICON.learn, '학습'], ['stats', NAV_ICON.stats, '분석']];
-const TAB_GROUP = { study: 'note', record: 'note', note: 'note', journal: 'note', test: 'learn', talk: 'learn', learn: 'learn' };
-const NOTE_SUBS = [['journal', '공부 일지', 'journal'], ['grammar', '문법', 'study'], ['vocab', '단어', 'study'], ['kanji', '한자', 'study'], ['lesson', '수업 기록', 'record'], ['memo', '회화 모임', 'record']];
+const TAB_GROUP = { study: 'note', record: 'note', note: 'note', journal: 'note', write: 'note', test: 'learn', talk: 'learn', learn: 'learn' };
+const NOTE_SUBS = [['journal', '공부 일지', 'journal'], ['grammar', '문법', 'study'], ['vocab', '단어', 'study'], ['kanji', '한자', 'study'], ['lesson', '수업 기록', 'record'], ['memo', '회화 모임', 'record'], ['write', '필사·일기', 'write']];
 const LEARN_SUBS = [['test', '시험·문제', 'test'], ['drill', '순간 작문', 'talk'], ['role', '롤플레이', 'talk']];
 const DEFAULT_BOOKS = ['우키우키 상권', '우키우키 하권', '기타'];
 const books = () => (App.state.books && App.state.books.length) ? App.state.books : DEFAULT_BOOKS;
@@ -36,7 +36,7 @@ function nav(tab, sub) {
   try { localStorage.setItem('jp.tab', grp); } catch { }
   $$('.nav [data-tab], .tabbar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === grp));
   const v = $('#view'); v.innerHTML = ''; window.scrollTo(0, 0);
-  ({ today: renderToday, map: renderMap, journal: renderJournal, study: renderStudy, record: renderRecord, test: renderTest, talk: renderTalk, stats: renderStats, settings: renderSettings })[tab](v, sub);
+  ({ today: renderToday, map: renderMap, journal: renderJournal, study: renderStudy, record: renderRecord, test: renderTest, talk: renderTalk, stats: renderStats, settings: renderSettings, write: renderWrite })[tab](v, sub);
   if (grp === 'note' || grp === 'learn') groupStrip(v, grp, tab, sub);
   $('#unitFoot').textContent = '학원 진도 · ' + unitText();
   const pr = profile(); const lg = $('.side .logo'); if (lg) { lg.firstChild.textContent = pr.name; $('small', lg).textContent = pr.sub; }
@@ -47,10 +47,10 @@ function nav(tab, sub) {
 // 내 노트 · 학습 메뉴 위의 하위 메뉴 줄 (안쪽 화면의 예전 탭 줄은 숨겨요)
 function groupStrip(v, grp, tab, sub) {
   const list = grp === 'note' ? NOTE_SUBS : LEARN_SUBS;
-  const cur = grp === 'note' ? (tab === 'journal' ? 'journal' : tab === 'study' ? (sub || 'vocab') : (sub || 'lesson')) : (tab === 'test' ? 'test' : (sub || 'drill'));
+  const cur = grp === 'note' ? (tab === 'journal' ? 'journal' : tab === 'write' ? 'write' : tab === 'study' ? (sub || 'vocab') : (sub || 'lesson')) : (tab === 'test' ? 'test' : (sub || 'drill'));
   const old = v.querySelector('.top .tabs'); if (old) old.remove();
   v.prepend(h('div', { class: 'gstrip-tabs' }, h('b', {}, grp === 'note' ? '내 노트' : '학습'),
-    h('div', { class: 'tabs' }, list.map(([k, label, t]) => h('button', { class: k === cur ? 'on' : '', onclick: () => nav(t, k === 'test' || k === 'journal' ? undefined : k) }, label)))));
+    h('div', { class: 'tabs' }, list.map(([k, label, t]) => h('button', { class: k === cur ? 'on' : '', onclick: () => nav(t, k === 'test' || k === 'journal' || k === 'write' ? undefined : k) }, label)))));
 }
 function pageHead(title, subtitle, right) {
   return h('div', { class: 'top' }, h('div', {}, h('h1', {}, title), subtitle ? h('p', {}, subtitle) : null), right || null);
@@ -836,7 +836,7 @@ function renderTalk(v, sub = 'drill') {
     } catch (err) { toast(aiErrorText(err), 'err'); done(); }
   } }, 'AI로 5문장 추가') : null;
   listCard.querySelector('h2').append(gen || '');
-  const fromLabel = { lesson: '수업', memo: '모임', ai: 'AI', role: '롤플레이' };
+  const fromLabel = { lesson: '수업', memo: '모임', ai: 'AI', role: '롤플레이', diary: '일기' };
   listCard.querySelector('h2').append(h('button', { class: 'btn ghost sm', title: '내 문장과 수업 예문의 오타를 AI로 찾아 고쳐요', onclick: () => typoCheck() }, '🔍 오타 검사'));
   listCard.append(h('p', { class: 'muted sm' }, '문장을 누르면 고치거나 지울 수 있어요.'));
   const dl = h('div'), dpg = h('div'); listCard.append(dl, dpg);

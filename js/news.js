@@ -236,7 +236,7 @@ function srcLinks(src) {
 /* ---------- 뉴스 읽기 화면 ---------- */
 /* 예시 기사: 실제 뉴스가 아직 없을 때 화면이 어떻게 생겼는지 보는 용도 (저장·기록 안 함) */
 async function loadSampleNews() { const d = await fetch('data/news-sample.json').then(r => r.json()); d.date = App.today; d.facts = srcFacts(d.src.title + '\n' + d.srcText); delete d.srcText; return d; }
-async function openNews(d = App.today, given = null) {
+async function openNews(d = App.today, given = null, opts = {}) {
   const o = overlay(given?.sample ? '오늘의 뉴스 · 예시' : '오늘의 뉴스');
   o.body.closest('.ovin')?.classList.add('wide');
   o.body.append(h('div', { class: 'muted' }, '불러오는 중…'));
@@ -291,7 +291,17 @@ async function openNews(d = App.today, given = null) {
         h('span', { class: 'stb ' + (w.id ? 's-' + ({ a: 'l' }[status(w.id)] || status(w.id)) : 'weak') }, w.id ? { n: '미학습', l: '학습 중', a: '학습 중', m: '익힘' }[status(w.id)] : '새 단어')))),
       newW.length ? h('button', { class: 'btn ghost sm', onclick: async e => { const done = busy(e.currentTarget, '추가 중…'); for (const w of newW) App.custom.vocab.push({ id: 'C' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), w: w.w, r: w.r, m: w.m, l: targetLevel(), src: '뉴스' }); try { await saveCustom(); for (const w of newW) { const v = allVocab().find(x => x.w === w.w && x.r === w.r); if (v) { ensureP(v.id).s = 'l'; markDirty('prog:' + chunkOf(v.id)); } } flushSaves(); toast(`새 단어 ${newW.length}개를 학습 중으로 넣었어요.`); o.close(); openNews(d); } catch (err) { toast('저장하지 못했어요.', 'err'); done(); } } }, `새 단어 ${newW.length}개 단어장에 추가`) : null),
     P.grammar.length ? h('section', { class: 'card' }, h('h2', {}, '이 기사의 문법'), h('div', { class: 'nv-gp' }, P.grammar.map(g => h('button', { onclick: () => g.id && itemDetail(App.byId[g.id]) }, h('b', { lang: 'ja' }, g.p), ' ', g.ko, g.src === 'ai' ? h('em', {}, ' AI 설명') : null)))) : null);
-  o.body.append(h('div', { class: 'nv-wrap' }, art, side));
+  // 읽기 / 필사
+  const readEl = h('div', { class: 'nv-wrap' }, art, side), copyEl = h('div', { class: 'cp-wrap' });
+  let copied = false;
+  const modeSeg = h('div', { class: 'mm-seg' }, [['read', '읽기'], ['copy', '필사']].map(([k, t]) => h('button', { 'data-k': k, onclick: () => setMode(k) }, t)));
+  o.body.append(h('div', { class: 'mm-bar nv-mode' }, modeSeg, h('span', { class: 'sp' }), h('span', { class: 'muted sm' }, '필사: 문장을 따라 쓰면 틀린 글자를 찾아 주고, 틀린 단어는 복습에 들어가요')), readEl, copyEl);
+  function setMode(k) {
+    $$('button', modeSeg).forEach(b => b.classList.toggle('on', b.dataset.k === k));
+    readEl.hidden = k !== 'read'; copyEl.hidden = k !== 'copy';
+    if (k === 'copy' && !copied && typeof copyNews === 'function') { copied = true; copyNews(copyEl, doc, P); }
+  }
+  setMode(opts.copy ? 'copy' : 'read');
 }
 function newsQuiz(doc, P, o) {
   const qs = P.quiz.map((q, k) => ({ id: `news-${doc.date}-${k}`, area: 'r', sub: '뉴스 독해', items: P.grammar.filter(g => g.id).map(g => g.id).slice(0, 2), passage: P.sents.map(s => s.ja).join(''), prompt: q.q, choices: q.choices, ans: +q.ans, expl: [q.ko, q.expl].filter(Boolean).join('\n') }));

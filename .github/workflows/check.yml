@@ -1,0 +1,38 @@
+name: 파일 정리·검사
+# GitHub에 올릴 때마다 자동으로:
+#  1) 루트에 잘못 올라간 옛 파일(js/·data/와 이름이 같은 것)을 지우고
+#  2) JavaScript 문법·JSON 형식·index.html이 부르는 파일을 검사해요
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 루트의 옛 파일 정리
+        run: |
+          removed=""
+          for f in *; do
+            [ -f "$f" ] || continue
+            case "$f" in config.js|sw.js|index.html|README.md|manifest.webmanifest) continue;; esac
+            if { [ "${f##*.}" = "js" ] && [ -f "js/$f" ]; } || { [ "${f##*.}" = "json" ] && [ -f "data/$f" ]; }; then
+              git rm -q "$f"; removed="$removed $f"
+            fi
+          done
+          if [ -n "$removed" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "루트의 옛 파일 자동 정리:$removed"
+            git push -q
+            echo "지운 파일:$removed"
+          else
+            echo "지울 옛 파일이 없어요"
+          fi
+      - name: 파일 검사
+        run: node tools/check.mjs

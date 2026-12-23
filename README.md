@@ -202,3 +202,10 @@ data/strokes-5.json 등        한자 획순 자료 (레벨별, strokes-1은 N1�
 - **한자:** kanji-data (KANJIDIC 기반)
 - **한자 획순:** KanjiVG (Ulrich Apel, CC BY-SA 3.0, http://kanjivg.tagaini.net) — `data/strokes-*.json`은 KanjiVG를 가공한 자료로 같은 라이선스를 따라요.
 - **한국어 뜻·문법·예문:** 기존 학습 시트와 Claude가 정리
+
+## 파일 정리 · 자동 검사 · 앱 설치 (2026-12)
+
+- **화면이 쓰는 파일:** 루트의 `index.html`, `config.js`, `sw.js`, `manifest.webmanifest`와 `js/`, `data/`, `icons/` 폴더만 써요. 루트에 `core.js`, `views.js`, `master.json`처럼 `js/`·`data/`와 같은 이름의 파일이 있으면 예전에 잘못 올라간 것이니 지워도 돼요.
+- **자동 정리·검사:** `.github/workflows/check.yml`이 있으면 GitHub에 올릴 때마다 루트의 옛 파일을 자동으로 지우고, `tools/check.mjs`가 JavaScript 문법, JSON 형식, index.html이 부르는 파일을 검사해요. 결과는 저장소의 **Actions** 탭에서 봐요(빨간 X면 오류).
+- **새 화면 바로 반영:** `sw.js`가 열 때마다 최신 파일을 먼저 확인해요. 인터넷이 끊기면 마지막으로 받은 화면을 열어요(기록 저장·AI는 인터넷이 필요해요).
+- **JPT:** 설정 → 시험 일정 → "＋ JPT 추가"로 목표 점수와 공부 기준 등급을 함께 적어요.

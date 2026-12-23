@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="var(--t1)">
+<meta name="theme-color" content="#2B4C7E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="공부방">
 <title>일본어 공부방</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232F4A3A'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='white' font-family='serif'%3E学%3C/text%3E%3C/svg%3E">
 <script>try{const t=localStorage.getItem('jp.theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
@@ -594,6 +598,7 @@ body:not(.noscroll) .wr-body .wl-fab{bottom:calc(84px + env(safe-area-inset-bott
 .chip2{display:inline-block;font-size:12px;border-radius:5px;padding:1px 7px;margin:0 4px 4px 0;background:var(--t1);color:var(--nv)}.chip2.w{background:var(--red2);color:var(--red)}.chip2.m{background:var(--nv);color:#fff}
 .wr-body>.card{margin-top:14px}
 @media(max-width:900px){.wl,.cp-top{grid-template-columns:1fr}.rec .rw{grid-template-columns:88px minmax(0,1fr)}.cp-orig,.cp-res,.wr-fixed{font-size:16px}}
+.examrow .ename{display:flex;gap:6px;min-width:0}.examrow .ename input{flex:1;min-width:0}.examrow .ename .escore{flex:0 0 96px}
 </style>
 </head>
 <body>
@@ -627,6 +632,7 @@ body:not(.noscroll) .wr-body .wl-fab{bottom:calc(84px + env(safe-area-inset-bott
 <div id="setup" class="login" hidden><div class="box2"><h1>연결 설정이 필요해요</h1><p>config.js에 Supabase 주소와 anon 키를 넣어 주세요. 설치 안내서(README)의 3단계를 확인하세요.</p></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
+<script>/* 새 파일을 올리면 다음에 열 때 바로 반영되게 (인터넷이 끊기면 받아 둔 파일로 열어요) */ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 <script src="js/core.js"></script>
 <script src="js/quiz.js"></script>
 <script src="js/views.js"></script>

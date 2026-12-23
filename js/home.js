@@ -96,7 +96,7 @@ async function renderToday(v) {
   const greet = h('span', {}, '오늘의 공부');
   v.append(h('div', { class: 'thead' },
     h('div', { class: 'hhead' }, h('h1', {}, `${d.getMonth() + 1}월 ${d.getDate()}일 ${wd}요일`), greet),
-    h('div', { class: 'tdday' }, h('b', {}, dd > 0 ? `D-${dd}` : dd === 0 ? 'D-DAY' : '완료'), h('span', {}, nextExam().name))));
+    h('div', { class: 'tdday' }, h('b', {}, dd > 0 ? `D-${dd}` : dd === 0 ? 'D-DAY' : '완료'), h('span', {}, nextExam().name + (nextExam().score ? ` ${nextExam().score}점` : '')))));
   const lr = App.state.autoGen?.lastResult;
   if (lr && lr.date === App.today && !lr.ok) v.append(h('div', { class: 'note warn' }, `오늘 아침 자동 문제 만들기에 실패했어요 (${lr.msg || ''}). 설정에서 "지금 한 번 만들기"를 눌러 보세요.`));
   v.append(resumeBanner());

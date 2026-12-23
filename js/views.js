@@ -1274,16 +1274,22 @@ function renderSettings(v) {
     const nx = nextExam();
     list.sort((a, b) => a.date.localeCompare(b.date));
     list.forEach((e, i) => {
-      const nameIn = h('input', { class: 'ename', value: e.name, onchange: () => e.name = nameIn.value.trim() || e.name });
+      const nameIn = h('input', { value: e.name, onchange: () => { e.name = nameIn.value.trim() || e.name; drawScore(); } });
+      // JPT처럼 점수로 보는 시험은 목표 점수도 적어요 (공부 기준 등급은 옆 칸에서 골라요)
+      const scoreIn = h('input', { class: 'escore', type: 'number', min: 10, max: 990, step: 5, placeholder: '목표 점수', value: e.score || '', onchange: () => { e.score = +scoreIn.value || undefined; } });
+      const nameBox = h('div', { class: 'ename' }, nameIn);
+      const drawScore = () => { if (/JPT/i.test(e.name) || e.score) { if (!scoreIn.isConnected) nameBox.append(scoreIn); } else scoreIn.remove(); };
+      drawScore();
       const dateIn = h('input', { class: 'edate', type: 'date', value: e.date, onchange: () => e.date = dateIn.value || e.date });
       const lvSel = h('select', { class: 'elv', onchange: () => e.level = +lvSel.value }, [5, 4, 3, 2, 1].map(l => h('option', { value: l, selected: l === +e.level }, 'N' + l)));
       const past = e.date < App.today;
       examCard.append(h('div', { class: 'examrow' + (past ? ' past' : '') },
         h('span', { class: 'chip ' + (e.date === nx.date && e.name === nx.name ? 'c-red' : past ? 'c-gray' : 'c-blue') }, e.date === nx.date && e.name === nx.name ? '다음 시험' : past ? '지남' : '예정'),
-        nameIn, dateIn, lvSel, h('button', { class: 'ib sm del', title: '삭제', onclick: () => { if (list.length <= 1) { toast('시험은 하나 이상 있어야 해요.'); return; } list.splice(i, 1); App.state.exams = list; save('삭제했어요.'); drawExams(); } }, '삭제')));
+        nameBox, dateIn, lvSel, h('button', { class: 'ib sm del', title: '삭제', onclick: () => { if (list.length <= 1) { toast('시험은 하나 이상 있어야 해요.'); return; } list.splice(i, 1); App.state.exams = list; save('삭제했어요.'); drawExams(); } }, '삭제')));
     });
-    examCard.append(h('p', { class: 'muted sm examnote' }, '"다음 시험"의 레벨이 목표 레벨이 되어 오늘 세트와 시험 출제 범위가 따라가요. N2 날짜는 7월 첫째 일요일 예정일이니, 공식 발표가 나면 고쳐 주세요.'),
+    examCard.append(h('p', { class: 'muted sm examnote' }, '"다음 시험"의 레벨이 목표 레벨이 되어 오늘 세트와 시험 출제 범위가 따라가요. JPT는 레벨이 없어서 목표 점수를 적고, 공부 기준 등급(550점 목표면 대략 N3)을 골라 주세요. N2 날짜는 7월 첫째 일요일 예정일이니, 공식 발표가 나면 고쳐 주세요.'),
       h('div', { class: 'row examfoot' },
+        h('button', { class: 'btn ghost sm', onclick: () => { list.push({ name: 'JPT', date: addDays(App.today, 60), level: 3, score: 550 }); App.state.exams = list; save('JPT를 추가했어요. 시험 날짜를 고쳐 주세요.'); drawExams(); } }, '＋ JPT 추가'),
         h('button', { class: 'btn ghost sm', onclick: () => { list.push({ name: 'JLPT', date: addDays(App.today, 180), level: 3 }); App.state.exams = list; save('시험을 추가했어요. 이름과 날짜를 고쳐 주세요.'); drawExams(); } }, '＋ 시험 추가'),
         h('button', { class: 'btn sm', onclick: () => { App.state.exams = list; App.dayDoc = null; save(); drawExams(); } }, '저장')));
   };
